@@ -1,0 +1,33 @@
+{
+  "runtime": "Default",
+  "defaultVariables": null,
+  "documentGenerator": {
+    "fromDocument": {
+      "url": "contratos/PortalTarefas.Web.json",
+      "output": null,
+      "newLineBehavior": "LF"
+    }
+  },
+  "codeGenerators": {
+    "openApiToTypeScriptClient": {
+      "className": "PortalTarefasClient",
+      "moduleName": "",
+      "namespace": "",
+      "typeScriptVersion": 5.0,
+      "template": "Fetch",
+      "promiseType": "Promise",
+      "operationGenerationMode": "SingleClientFromOperationId",
+      "generateClientClasses": true,
+      "generateClientInterfaces": false,
+      "generateDtoTypes": true,
+      "typeStyle": "Interface",
+      "enumStyle": "StringLiteral",
+      "dateTimeType": "String",
+      "nullValue": "Undefined",
+      "markOptionalProperties": true,
+      "useAbortSignal": true,
+      "newLineBehavior": "LF",
+      "output": "src/PortalTarefas.Frontend/src/api/cliente.ts"
+    }
+  }
+}

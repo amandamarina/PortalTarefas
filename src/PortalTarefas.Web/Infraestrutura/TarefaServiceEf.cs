@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using PortalTarefas.Web.Aplicacao;
+using PortalTarefas.Web.Aplicacao.Contratos;
 using PortalTarefas.Web.Dominio;
 
 namespace PortalTarefas.Web.Infraestrutura;
@@ -18,6 +20,60 @@ public sealed class TarefaServiceEf(PortalTarefasDbContext db, TimeProvider relo
             consulta = consulta.Where(t => EF.Functions.ILike(t.Titulo, $"%{busca}%")); // vira parâmetro SQL
         return await consulta.OrderBy(t => t.Id).ToListAsync(ct);
     }
+
+    // R4: tudo (filtro, contagem, ordenação, Skip/Take e projeção) vira SQL; só a página é materializada.
+    public async Task<PaginaTarefasDto> ConsultarAsync(ConsultaTarefas c, CancellationToken ct = default)
+    {
+        var consulta = db.Tarefas.AsNoTracking();
+        if (c.Situacao is not null)
+            consulta = consulta.Where(t => t.Situacao == c.Situacao);
+        if (c.Prioridade is not null)
+            consulta = consulta.Where(t => t.Prioridade == c.Prioridade);
+        if (c.Busca is not null)
+            consulta = consulta.Where(t => EF.Functions.ILike(t.Titulo, $"%{c.Busca}%"));
+
+        var total = await consulta.CountAsync(ct);
+
+        // Lista permitida traduzida para expressões fixas: o nome vindo da URL nunca entra no SQL.
+        var ordenada = c.OrdenarPor switch
+        {
+            CampoOrdenacao.Titulo => Ordenar(consulta, t => t.Titulo, c.Descendente),
+            CampoOrdenacao.Prazo => Ordenar(consulta, t => t.Prazo, c.Descendente),
+            CampoOrdenacao.CriadaEm => Ordenar(consulta, t => t.CriadaEm, c.Descendente),
+            _ => Ordenar(consulta, t => t.Id, c.Descendente)
+        };
+        // Desempate pelo Id: a ordem fica estável entre páginas mesmo com valores repetidos.
+        if (c.OrdenarPor != CampoOrdenacao.Id)
+            ordenada = c.Descendente ? ordenada.ThenByDescending(t => t.Id) : ordenada.ThenBy(t => t.Id);
+
+        var concluida = SituacaoTarefa.Concluida;
+        var itens = await ordenada
+            .Skip((c.Pagina - 1) * c.Tamanho)
+            .Take(c.Tamanho)
+            .Select(t => new TarefaResumoDto
+            {
+                Id = t.Id,
+                Titulo = t.Titulo,
+                Situacao = t.Situacao,
+                Prioridade = t.Prioridade,
+                Prazo = t.Prazo,
+                Vencida = t.Prazo < c.Hoje && t.Situacao != concluida
+            })
+            .ToListAsync(ct);
+
+        return new PaginaTarefasDto
+        {
+            Itens = itens,
+            Pagina = c.Pagina,
+            Tamanho = c.Tamanho,
+            TotalItens = total,
+            TotalPaginas = (int)Math.Ceiling(total / (double)c.Tamanho)
+        };
+    }
+
+    private static IOrderedQueryable<Tarefa> Ordenar<TChave>(IQueryable<Tarefa> consulta,
+        Expression<Func<Tarefa, TChave>> chave, bool descendente) =>
+        descendente ? consulta.OrderByDescending(chave) : consulta.OrderBy(chave);
 
     public Task<Tarefa?> ObterAsync(int id, CancellationToken ct = default) =>
         db.Tarefas.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
@@ -76,6 +132,19 @@ public sealed class TarefaServiceEf(PortalTarefasDbContext db, TimeProvider relo
             logger.LogWarning("Transação da tarefa {TarefaId} desfeita (falha simulada).", id);
             throw;
         }
+    }
+
+    // R4: a auditoria é preservada (chave estrangeira com Restrict); por isso a exclusão é recusada
+    // quando há histórico, e o contrato devolve 409 nesse caso.
+    public async Task<ResultadoExclusao> ExcluirAsync(int id, CancellationToken ct = default)
+    {
+        if (!await db.Tarefas.AnyAsync(t => t.Id == id, ct))
+            return ResultadoExclusao.NaoEncontrada;
+        if (await db.EventosAuditoria.AnyAsync(e => e.TarefaId == id, ct))
+            return ResultadoExclusao.PossuiHistorico;
+
+        var removidas = await db.Tarefas.Where(t => t.Id == id).ExecuteDeleteAsync(ct);
+        return removidas == 1 ? ResultadoExclusao.Excluida : ResultadoExclusao.NaoEncontrada;
     }
 
     public async Task<IReadOnlyList<EventoAuditoria>> ListarAuditoriaAsync(int tarefaId, CancellationToken ct = default) =>

@@ -22,7 +22,7 @@ public sealed class ValidacaoFiltro<T> : IEndpointFilter where T : class
                             (r, campo) => (Campo: campo, Mensagem: r.ErrorMessage ?? "Valor inválido."))
                 .GroupBy(e => e.Campo)
                 .ToDictionary(g => g.Key, g => g.Select(e => e.Mensagem).ToArray());
-            return TypedResults.ValidationProblem(erros);
+            return TypedResults.ValidationProblem(erros, title: "Dados inválidos."); // R4: título em português
         }
 
         return await proximo(contexto);

@@ -4,6 +4,7 @@ using PortalTarefas.Web.Api;
 using PortalTarefas.Web.Filtros;
 using PortalTarefas.Web.Infraestrutura;
 using PortalTarefas.Web.Pipeline;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -43,7 +44,7 @@ var origens = builder.Configuration.GetSection("Cors:OrigensPermitidas").Get<str
 builder.Services.AddCors(o => o.AddPolicy(PoliticaCors, p => p
     .WithOrigins(origens)
     .WithMethods("GET", "POST", "PUT", "DELETE")
-    .WithHeaders("Content-Type", TarefasEndpoints.CabecalhoCliente, CorrelacaoMiddleware.Cabecalho)
+    .WithHeaders("Content-Type", CorrelacaoMiddleware.Cabecalho)
     .WithExposedHeaders("Location", CorrelacaoMiddleware.Cabecalho)));
 
 builder.Services.AddSingleton(TimeProvider.System);
@@ -51,10 +52,28 @@ builder.Services.AddSingleton(TimeProvider.System);
 // R3: EF Core + PostgreSQL (DbContext em pool, serviço de tarefas e consultas do painel).
 builder.Services.AddPersistencia(builder.Configuration);
 
+// R4: documento OpenAPI do contrato da API. Versão 3.0 por compatibilidade com o gerador NSwag;
+// só entram os grupos /api/tarefas e /api/painel (diagnóstico e páginas MVC ficam fora do contrato).
+builder.Services.AddOpenApi("v1", o =>
+{
+    o.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_0;
+    o.ShouldInclude = d => d.RelativePath is { } rota
+        && (rota.StartsWith("api/tarefas", StringComparison.Ordinal) || rota.StartsWith("api/painel", StringComparison.Ordinal));
+    o.AddDocumentTransformer((documento, _, _) =>
+    {
+        documento.Info.Title = "PortalTarefas API";
+        documento.Info.Version = "v1";
+        documento.Info.Description = "API REST de tarefas: CRUD, paginação, ordenação por lista permitida, filtros, " +
+            "concorrência otimista (409) e erros no formato Problem Details (RFC 9457).";
+        return Task.CompletedTask;
+    });
+});
+
 var app = builder.Build();
 
 // R3: em Development, aplica migrations pendentes e executa o seed idempotente a cada inicialização.
-if (app.Environment.IsDevelopment())
+// Na geração do OpenAPI durante o build (R4) não há banco: o passo é ignorado.
+if (app.Environment.IsDevelopment() && !GeracaoDocumento.EmAndamento)
 {
     using var escopo = app.Services.CreateScope();
     await escopo.ServiceProvider.GetRequiredService<PortalTarefasDbContext>().Database.MigrateAsync();
@@ -83,6 +102,14 @@ app.MapGroup("/api/tarefas").MapTarefasEndpoints();
 app.MapPainelEndpoints();
 app.MapDiagnosticoEndpoints(app.Environment);
 app.MapControllers();
+
+// R4: documento OpenAPI em /openapi/v1.json e interface Scalar em /scalar, só em Development.
+// O contrato versionado no repositório é o arquivo contratos/PortalTarefas.Web.json, gerado no build.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference();
+}
 
 // R2: rota convencional das páginas MVC; "/" abre a lista de tarefas.
 app.MapControllerRoute(name: "default", pattern: "{controller=Tarefas}/{action=Index}/{id?}");

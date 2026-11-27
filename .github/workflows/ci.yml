@@ -19,5 +19,12 @@ jobs:
           global-json-file: global.json
       - run: dotnet tool restore
       - run: dotnet restore
+      # O build também gera contratos/PortalTarefas.Web.json (Microsoft.Extensions.ApiDescription.Server).
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release
+      # R4 (extensão): teste de snapshot do contrato. Regenera o cliente TypeScript a partir do documento
+      # gerado no build e falha se o documento ou o cliente diferirem dos arquivos versionados.
+      - name: Contrato OpenAPI e cliente TypeScript sem divergência
+        run: |
+          dotnet nswag run nswag.json
+          git diff --exit-code -- contratos/ src/PortalTarefas.Frontend/src/api/

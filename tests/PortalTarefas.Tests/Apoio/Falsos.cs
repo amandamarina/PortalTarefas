@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using PortalTarefas.Web.Aplicacao;
+using PortalTarefas.Web.Aplicacao.Contratos;
 using PortalTarefas.Web.Dominio;
 
 namespace PortalTarefas.Tests.Apoio;
@@ -13,6 +14,13 @@ public sealed class ServicoTarefasFalso : ITarefaService
 
     public Task<IReadOnlyList<Tarefa>> ListarAsync(SituacaoTarefa? situacao, string? busca, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<Tarefa>>(Tarefas.ToList());
+
+    // R4: implementação mínima (os testes do controller MVC não usam a consulta paginada).
+    public Task<PaginaTarefasDto> ConsultarAsync(ConsultaTarefas consulta, CancellationToken ct = default) =>
+        Task.FromResult(new PaginaTarefasDto { Itens = [], Pagina = consulta.Pagina, Tamanho = consulta.Tamanho, TotalItens = 0, TotalPaginas = 0 });
+
+    public Task<ResultadoExclusao> ExcluirAsync(int id, CancellationToken ct = default) =>
+        Task.FromResult(Tarefas.RemoveAll(t => t.Id == id) == 1 ? ResultadoExclusao.Excluida : ResultadoExclusao.NaoEncontrada);
 
     public Task<Tarefa?> ObterAsync(int id, CancellationToken ct = default) =>
         Task.FromResult(Tarefas.FirstOrDefault(t => t.Id == id));

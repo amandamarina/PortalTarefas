@@ -1,91 +1,126 @@
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.HttpResults;
 using PortalTarefas.Web.Aplicacao;
 using PortalTarefas.Web.Aplicacao.Contratos;
 using PortalTarefas.Web.Dominio;
 
 namespace PortalTarefas.Web.Api;
 
-/// <summary>Endpoints de tarefas em Minimal API, registrados em um grupo de rotas próprio.</summary>
+/// <summary>
+/// Recurso REST /api/tarefas (Roteiro 4). Contrato:
+///   GET    /api/tarefas                 200 PaginaTarefasDto | 400
+///   GET    /api/tarefas/{id}            200 TarefaDetalhesDto | 400 | 404
+///   POST   /api/tarefas                 201 TarefaDetalhesDto + Location | 400
+///   PUT    /api/tarefas/{id}            200 TarefaDetalhesDto | 400 | 404 | 409 (versão desatualizada)
+///   DELETE /api/tarefas/{id}            204 | 404 | 409 (tarefa com histórico de auditoria)
+///   GET    /api/tarefas/{id}/auditoria  200 EventoAuditoriaDto[] | 404
+/// Os tipos de retorno (Results&lt;...&gt;) e os Produces* alimentam o documento OpenAPI.
+/// </summary>
 public static class TarefasEndpoints
 {
-    public const string CabecalhoCliente = "X-Cliente-Id";
-
     public static RouteGroupBuilder MapTarefasEndpoints(this RouteGroupBuilder grupo)
     {
-        grupo.MapGet("/", ListarAsync);
-        grupo.MapGet("/{id:int}", ObterAsync).WithName("ObterTarefa");
-        grupo.MapPost("/", CriarAsync).AddEndpointFilter<ValidacaoFiltro<NovaTarefaRequest>>();
-        grupo.MapPut("/{id:int}", AtualizarAsync).AddEndpointFilter<ValidacaoFiltro<AtualizarTarefaRequest>>();
-        grupo.MapGet("/{id:int}/auditoria", ListarAuditoriaAsync);
+        grupo.WithTags("Tarefas");
+
+        grupo.MapGet("/", ListarAsync)
+            .WithName("ListarTarefas")
+            .WithSummary("Lista tarefas com paginação, ordenação e filtros.")
+            .WithDescription("Filtros e ordenação são aplicados no banco antes da paginação. " +
+                             "Página além da última devolve 200 com 'itens' vazio.");
+
+        grupo.MapGet("/{id:int}", ObterAsync)
+            .WithName("ObterTarefa")
+            .WithSummary("Obtém uma tarefa pelo identificador.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        grupo.MapPost("/", CriarAsync)
+            .AddEndpointFilter<ValidacaoFiltro<CriarTarefaDto>>()
+            .WithName("CriarTarefa")
+            .WithSummary("Cadastra uma tarefa (situação inicial Pendente).")
+            .ProducesValidationProblem();
+
+        grupo.MapPut("/{id:int}", AtualizarAsync)
+            .AddEndpointFilter<ValidacaoFiltro<AtualizarTarefaDto>>()
+            .WithName("AtualizarTarefa")
+            .WithSummary("Substitui os campos editáveis de uma tarefa (exige a versão lida).")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        grupo.MapDelete("/{id:int}", ExcluirAsync)
+            .WithName("ExcluirTarefa")
+            .WithSummary("Exclui uma tarefa sem histórico de auditoria.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        grupo.MapGet("/{id:int}/auditoria", ListarAuditoriaAsync)
+            .WithName("ListarAuditoriaTarefa")
+            .WithSummary("Lista os eventos de auditoria de uma tarefa.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return grupo;
     }
 
-    // Binding de três fontes: filtros pela query string e identificação do cliente pelo cabeçalho (opcional).
-    private static async Task<IResult> ListarAsync(
-        [FromQuery] SituacaoTarefa? situacao,
-        [FromQuery] string? busca,
-        [FromHeader(Name = CabecalhoCliente)] string? clienteId,
-        HttpContext http,
-        ITarefaService servico,
-        CancellationToken ct)
+    private static async Task<Results<Ok<PaginaTarefasDto>, ValidationProblem>> ListarAsync(
+        [AsParameters] ConsultaTarefasRequest parametros, ITarefaService servico, TimeProvider relogio, CancellationToken ct)
     {
-        if (clienteId is not null)
-        {
-            if (clienteId.Length > 50 || !clienteId.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    [CabecalhoCliente] = ["Use até 50 caracteres entre letras, dígitos e hífen."]
-                });
-            http.Response.Headers["X-Cliente-Atendido"] = clienteId;
-        }
+        var erros = parametros.Validar();
+        if (erros.Count > 0)
+            return TypedResults.ValidationProblem(erros, title: "Parâmetros de consulta inválidos.");
 
-        var tarefas = await servico.ListarAsync(situacao, busca, ct);
-        return TypedResults.Ok(tarefas.Select(TarefaDto.De));
+        var hoje = DateOnly.FromDateTime(relogio.GetLocalNow().DateTime);
+        return TypedResults.Ok(await servico.ConsultarAsync(parametros.ParaConsulta(hoje), ct));
     }
 
-    // Binding pela rota: a restrição {id:int} rejeita valores não numéricos antes do handler.
-    private static async Task<IResult> ObterAsync(int id, ITarefaService servico, CancellationToken ct)
+    private static async Task<Results<Ok<TarefaDetalhesDto>, ValidationProblem, ProblemHttpResult>> ObterAsync(
+        int id, ITarefaService servico, CancellationToken ct)
     {
         if (id <= 0)
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["id"] = ["O identificador deve ser maior que zero."]
-            });
+            return TypedResults.ValidationProblem(
+                new Dictionary<string, string[]> { ["id"] = ["O identificador deve ser maior que zero."] },
+                title: "Parâmetros inválidos.");
 
         var tarefa = await servico.ObterAsync(id, ct);
-        return tarefa is null ? NaoEncontrada(id) : TypedResults.Ok(TarefaDto.De(tarefa));
+        return tarefa is null ? NaoEncontrada(id) : TypedResults.Ok(TarefaDetalhesDto.De(tarefa));
     }
 
-    // Binding pelo corpo JSON; a validação acontece no ValidacaoFiltro antes deste método.
-    private static async Task<IResult> CriarAsync(NovaTarefaRequest entrada, ITarefaService servico, CancellationToken ct)
+    private static async Task<CreatedAtRoute<TarefaDetalhesDto>> CriarAsync(
+        CriarTarefaDto entrada, ITarefaService servico, CancellationToken ct)
     {
         var criada = await servico.CriarAsync(new Tarefa
         {
             Titulo = entrada.Titulo.Trim(),
-            Descricao = entrada.Descricao?.Trim(),
-            Situacao = entrada.Situacao
+            Descricao = string.IsNullOrWhiteSpace(entrada.Descricao) ? null : entrada.Descricao.Trim(),
+            Situacao = SituacaoTarefa.Pendente,
+            Prioridade = entrada.Prioridade,
+            Prazo = entrada.Prazo
         }, ct);
-        return TypedResults.CreatedAtRoute(TarefaDto.De(criada), "ObterTarefa", new { id = criada.Id });
+        // 201 com Location apontando para o GET da tarefa criada.
+        return TypedResults.CreatedAtRoute(TarefaDetalhesDto.De(criada), "ObterTarefa", new { id = criada.Id });
     }
 
-    // R3: edição com token de concorrência e auditoria na mesma transação.
-    // simularFalha só é aceito em Development, para provocar o rollback.
-    private static async Task<IResult> AtualizarAsync(int id, AtualizarTarefaRequest entrada,
-        [FromQuery] bool? simularFalha, IHostEnvironment ambiente, ITarefaService servico, CancellationToken ct)
+    private static async Task<Results<Ok<TarefaDetalhesDto>, ProblemHttpResult>> AtualizarAsync(
+        int id, AtualizarTarefaDto entrada, HttpContext http, IHostEnvironment ambiente, ITarefaService servico,
+        CancellationToken ct)
     {
-        var falhar = simularFalha == true && ambiente.IsDevelopment();
+        // Gatilho de teste do R3 (rollback). Lido direto da query para não fazer parte do contrato público,
+        // e só honrado em Development.
+        var simularFalha = ambiente.IsDevelopment() && http.Request.Query["simularFalha"] == "true";
+
         var resultado = await servico.AtualizarAsync(id, entrada.Versao!.Value, t =>
         {
             t.Titulo = entrada.Titulo.Trim();
-            t.Descricao = entrada.Descricao?.Trim();
+            t.Descricao = string.IsNullOrWhiteSpace(entrada.Descricao) ? null : entrada.Descricao.Trim();
             t.Situacao = entrada.Situacao;
-        }, falhar, ct);
+            t.Prioridade = entrada.Prioridade;
+            t.Prazo = entrada.Prazo;
+        }, simularFalha, ct);
 
         switch (resultado)
         {
             case ResultadoAtualizacao.NaoEncontrada:
                 return NaoEncontrada(id);
             case ResultadoAtualizacao.Conflito:
+                // Extensão útil e não sensível: a versão atual, para o cliente reler e decidir.
                 var atual = await servico.ObterAsync(id, ct);
                 return TypedResults.Problem(
                     statusCode: StatusCodes.Status409Conflict,
@@ -94,17 +129,32 @@ public static class TarefasEndpoints
                     extensions: new Dictionary<string, object?> { ["versaoAtual"] = atual?.Versao });
             default:
                 var atualizada = await servico.ObterAsync(id, ct);
-                return TypedResults.Ok(TarefaDto.De(atualizada!));
+                return TypedResults.Ok(TarefaDetalhesDto.De(atualizada!));
         }
     }
 
-    private static async Task<IResult> ListarAuditoriaAsync(int id, ITarefaService servico, CancellationToken ct)
+    private static async Task<Results<NoContent, ProblemHttpResult>> ExcluirAsync(
+        int id, ITarefaService servico, CancellationToken ct) =>
+        await servico.ExcluirAsync(id, ct) switch
+        {
+            ResultadoExclusao.Excluida => TypedResults.NoContent(),
+            ResultadoExclusao.PossuiHistorico => TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Tarefa com histórico.",
+                detail: "Tarefas com eventos de auditoria não podem ser excluídas; altere a situação para Concluida."),
+            _ => NaoEncontrada(id)
+        };
+
+    private static async Task<Results<Ok<IReadOnlyList<EventoAuditoriaDto>>, ProblemHttpResult>> ListarAuditoriaAsync(
+        int id, ITarefaService servico, CancellationToken ct)
     {
+        if (await servico.ObterAsync(id, ct) is null)
+            return NaoEncontrada(id);
         var eventos = await servico.ListarAuditoriaAsync(id, ct);
-        return TypedResults.Ok(eventos.Select(EventoAuditoriaDto.De));
+        return TypedResults.Ok<IReadOnlyList<EventoAuditoriaDto>>(eventos.Select(EventoAuditoriaDto.De).ToList());
     }
 
-    private static IResult NaoEncontrada(int id) =>
+    private static ProblemHttpResult NaoEncontrada(int id) =>
         TypedResults.Problem(statusCode: StatusCodes.Status404NotFound,
             title: "Tarefa não encontrada.", detail: $"Não existe tarefa com o identificador {id}.");
 }

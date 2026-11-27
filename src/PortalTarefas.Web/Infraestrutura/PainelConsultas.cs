@@ -20,7 +20,7 @@ public sealed class PainelConsultas(PortalTarefasDbContext db) : IPainelConsulta
                 g.Count(t => t.Situacao == SituacaoTarefa.EmAndamento),
                 g.Count(t => t.Situacao == SituacaoTarefa.Concluida),
                 g.Count(t => t.Prazo < hoje && t.Situacao != SituacaoTarefa.Concluida)))
-            .FirstOrDefaultAsync(ct);
+            .SingleOrDefaultAsync(ct); // um único grupo (ou nenhum): Single não gera o aviso 10103 do EF
         return painel ?? new PainelDto(0, 0, 0, 0, 0);
     }
 
