@@ -1,6 +1,71 @@
+using System.Text.Json.Serialization;
+using PortalTarefas.Web.Api;
+using PortalTarefas.Web.Aplicacao;
+using PortalTarefas.Web.Pipeline;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// ---------- Serviços ----------
+
+// Logs no console em linha única, com o escopo de correlação visível.
+builder.Logging.ClearProviders();
+builder.Logging.AddSimpleConsole(o =>
+{
+    o.SingleLine = true;
+    o.IncludeScopes = true;
+    o.TimestampFormat = "HH:mm:ss.fff ";
+});
+
+// Problem Details (RFC 9457) para respostas de erro, com o identificador de correlação.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+{
+    if (ctx.HttpContext.Items.TryGetValue(CorrelacaoMiddleware.ChaveItem, out var id))
+        ctx.ProblemDetails.Extensions["correlationId"] = id;
+});
+
+// Falhas de binding (JSON malformado, valor de query inválido) viram 400, e não exceção.
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
+
+// Enums trafegam como texto ("Pendente") nas Minimal APIs e nos controllers.
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+// CORS: política nomeada que só aceita as origens configuradas (front-end local).
+const string PoliticaCors = "FrontendLocal";
+var origens = builder.Configuration.GetSection("Cors:OrigensPermitidas").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddPolicy(PoliticaCors, p => p
+    .WithOrigins(origens)
+    .WithMethods("GET", "POST", "PUT", "DELETE")
+    .WithHeaders("Content-Type", TarefasEndpoints.CabecalhoCliente, CorrelacaoMiddleware.Cabecalho)
+    .WithExposedHeaders("Location", CorrelacaoMiddleware.Cabecalho)));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ITarefaService, TarefaServiceMemoria>();
+
 var app = builder.Build();
 
-app.MapGet("/", () => "Hello World!");
+// ---------- Pipeline (a ordem importa) ----------
+var marcar = app.Environment.IsDevelopment();
+
+app.UseCorrelacao();          // 1. identificador de correlação (mais externo: cobre tudo, inclusive erros)
+app.UseRegistroRequisicao();  // 2. log de método, caminho, status final e duração
+app.UseExceptionHandler();    // 3. exceções viram Problem Details 500, sem detalhes internos
+app.UseStatusCodePages();     // 4. respostas de erro sem corpo (ex.: 404 de rota) ganham Problem Details
+if (marcar) app.UseMarcadorPipeline("5 HttpsRedirection");
+app.UseHttpsRedirection();    // 5. HTTP -> HTTPS
+if (marcar) app.UseMarcadorPipeline("6 StaticFiles");
+app.UseStaticFiles();         // 6. arquivos de wwwroot encerram a requisição aqui
+if (marcar) app.UseMarcadorPipeline("7 Routing");
+app.UseRouting();             // 7. escolhe o endpoint
+if (marcar) app.UseMarcadorPipeline("8 Cors");
+app.UseCors(PoliticaCors);    // 8. aplica a política CORS ao endpoint escolhido
+if (marcar) app.UseMarcadorPipeline("9 Endpoint");
+
+// ---------- Endpoints ----------
+app.MapGroup("/api/tarefas").MapTarefasEndpoints();
+app.MapDiagnosticoEndpoints(app.Environment);
+app.MapControllers();
 
 app.Run();
