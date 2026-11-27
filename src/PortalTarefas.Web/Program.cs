@@ -4,6 +4,7 @@ using PortalTarefas.Web.Api;
 using PortalTarefas.Web.Filtros;
 using PortalTarefas.Web.Infraestrutura;
 using PortalTarefas.Web.Pipeline;
+using PortalTarefas.Web.Seguranca;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,7 +44,9 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 builder.Services.AddControllersWithViews(o => o.Filters.Add<RegistroAcaoFiltro>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-// CORS: política nomeada que só aceita as origens configuradas (front-end local).
+// CORS: política nomeada que só aceita as origens configuradas (Vite em desenvolvimento, só leitura anônima).
+// R6: sem AllowCredentials. O cookie de sessão nunca é aceito em chamadas de outra origem; a SPA autenticada
+// é servida pela própria API (mesma origem), em /app.
 const string PoliticaCors = "FrontendLocal";
 var origens = builder.Configuration.GetSection("Cors:OrigensPermitidas").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddPolicy(PoliticaCors, p => p
@@ -57,13 +60,17 @@ builder.Services.AddSingleton(TimeProvider.System);
 // R3: EF Core + PostgreSQL (DbContext em pool, serviço de tarefas e consultas do painel).
 builder.Services.AddPersistencia(builder.Configuration);
 
+// R6: ASP.NET Core Identity (usuários, roles e claims no mesmo banco), cookie de sessão e políticas.
+builder.Services.AddSeguranca();
+
 // R4: documento OpenAPI do contrato da API. Versão 3.0 por compatibilidade com o gerador NSwag;
 // só entram os grupos /api/tarefas e /api/painel (diagnóstico e páginas MVC ficam fora do contrato).
 builder.Services.AddOpenApi("v1", o =>
 {
     o.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_0;
     o.ShouldInclude = d => d.RelativePath is { } rota
-        && (rota.StartsWith("api/tarefas", StringComparison.Ordinal) || rota.StartsWith("api/painel", StringComparison.Ordinal));
+        && (rota.StartsWith("api/tarefas", StringComparison.Ordinal) || rota.StartsWith("api/painel", StringComparison.Ordinal)
+            || rota.StartsWith("api/auth", StringComparison.Ordinal));
     o.AddDocumentTransformer((documento, _, _) =>
     {
         documento.Info.Title = "PortalTarefas API";
@@ -82,6 +89,8 @@ if (app.Environment.IsDevelopment() && !GeracaoDocumento.EmAndamento)
 {
     using var escopo = app.Services.CreateScope();
     await escopo.ServiceProvider.GetRequiredService<PortalTarefasDbContext>().Database.MigrateAsync();
+    // R6: roles e usuários de teste; as senhas vêm de User Secrets (nunca do repositório).
+    await SeedIdentidade.AplicarAsync(escopo.ServiceProvider, app.Configuration);
 }
 
 // ---------- Pipeline (a ordem importa) ----------
@@ -99,12 +108,17 @@ if (marcar) app.UseMarcadorPipeline("7 Routing");
 app.UseRouting();             // 7. escolhe o endpoint
 if (marcar) app.UseMarcadorPipeline("8 Cors");
 app.UseCors(PoliticaCors);    // 8. aplica a política CORS ao endpoint escolhido
-if (marcar) app.UseMarcadorPipeline("9 Endpoint");
+if (marcar) app.UseMarcadorPipeline("9 Authentication");
+app.UseAuthentication();      // 9. lê o cookie e monta o usuário (claims); confere o carimbo de segurança
+if (marcar) app.UseMarcadorPipeline("10 Authorization");
+app.UseAuthorization();       // 10. aplica a política do endpoint: 401 sem sessão, 403 sem permissão
+if (marcar) app.UseMarcadorPipeline("11 Endpoint");
 
 // ---------- Endpoints ----------
 // Endpoints da unidade anterior, mantidos em grupos próprios.
 app.MapGroup("/api/tarefas").MapTarefasEndpoints();
 app.MapPainelEndpoints();
+app.MapAutenticacaoEndpoints();
 app.MapDiagnosticoEndpoints(app.Environment);
 app.MapControllers();
 
@@ -118,5 +132,9 @@ if (app.Environment.IsDevelopment())
 
 // R2: rota convencional das páginas MVC; "/" abre a lista de tarefas.
 app.MapControllerRoute(name: "default", pattern: "{controller=Tarefas}/{action=Index}/{id?}");
+
+// R6: SPA React publicada em wwwroot/app (npm run build). Rotas do cliente (/app/entrar, /app/tarefas/1)
+// caem no index.html; arquivos reais (/app/assets/...) são servidos pelo UseStaticFiles.
+app.MapFallbackToFile("app/{*caminho:nonfile}", "app/index.html");
 
 app.Run();

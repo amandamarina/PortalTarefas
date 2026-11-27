@@ -1,7 +1,10 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using PortalTarefas.Web.Aplicacao;
 using PortalTarefas.Web.Aplicacao.Contratos;
 using PortalTarefas.Web.Dominio;
+using PortalTarefas.Web.Seguranca;
 
 namespace PortalTarefas.Web.Api;
 
@@ -14,6 +17,11 @@ namespace PortalTarefas.Web.Api;
 ///   DELETE /api/tarefas/{id}            204 | 404 | 409 (tarefa com histórico de auditoria)
 ///   GET    /api/tarefas/{id}/auditoria  200 EventoAuditoriaDto[] | 404
 /// Os tipos de retorno (Results&lt;...&gt;) e os Produces* alimentam o documento OpenAPI.
+/// R6 — autorização no servidor (vale para a SPA, curl ou qualquer outro cliente):
+///   leitura da lista e dos detalhes: pública;
+///   auditoria (leitura privada): usuário autenticado (401 se anônimo);
+///   POST: papel Usuario ou Administrador; PUT: mesmo papel + mesma equipe da tarefa ou claim
+///   "tarefas:editar-outras-equipes" (403 se faltar); DELETE: somente Administrador (403 para os demais).
 /// </summary>
 public static class TarefasEndpoints
 {
@@ -35,26 +43,37 @@ public static class TarefasEndpoints
         grupo.MapPost("/", CriarAsync)
             .AddEndpointFilter<ValidacaoFiltro<CriarTarefaDto>>()
             .WithName("CriarTarefa")
-            .WithSummary("Cadastra uma tarefa (situação inicial Pendente).")
-            .ProducesValidationProblem();
+            .WithSummary("Cadastra uma tarefa (situação inicial Pendente) na equipe do usuário.")
+            .RequireAuthorization(Politicas.CriarTarefa)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         grupo.MapPut("/{id:int}", AtualizarAsync)
             .AddEndpointFilter<ValidacaoFiltro<AtualizarTarefaDto>>()
             .WithName("AtualizarTarefa")
             .WithSummary("Substitui os campos editáveis de uma tarefa (exige a versão lida).")
+            .RequireAuthorization(Politicas.EditarTarefa)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         grupo.MapDelete("/{id:int}", ExcluirAsync)
             .WithName("ExcluirTarefa")
-            .WithSummary("Exclui uma tarefa sem histórico de auditoria.")
+            .WithSummary("Exclui uma tarefa sem histórico de auditoria (somente Administrador).")
+            .RequireAuthorization(Politicas.Administrar)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         grupo.MapGet("/{id:int}/auditoria", ListarAuditoriaAsync)
             .WithName("ListarAuditoriaTarefa")
-            .WithSummary("Lista os eventos de auditoria de uma tarefa.")
+            .WithSummary("Lista os eventos de auditoria de uma tarefa (usuário autenticado).")
+            .RequireAuthorization(Politicas.LeituraPrivada)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         return grupo;
@@ -84,10 +103,12 @@ public static class TarefasEndpoints
     }
 
     private static async Task<CreatedAtRoute<TarefaDetalhesDto>> CriarAsync(
-        CriarTarefaDto entrada, ITarefaService servico, CancellationToken ct)
+        CriarTarefaDto entrada, ClaimsPrincipal usuario, ITarefaService servico, CancellationToken ct)
     {
         var criada = await servico.CriarAsync(new Tarefa
         {
+            // A equipe vem da claim do usuário autenticado, nunca do corpo da requisição.
+            Equipe = usuario.FindFirstValue(TiposClaim.Equipe) ?? Tarefa.EquipePadrao,
             Titulo = entrada.Titulo.Trim(),
             Descricao = string.IsNullOrWhiteSpace(entrada.Descricao) ? null : entrada.Descricao.Trim(),
             Situacao = SituacaoTarefa.Pendente,
@@ -98,10 +119,18 @@ public static class TarefasEndpoints
         return TypedResults.CreatedAtRoute(TarefaDetalhesDto.De(criada), "ObterTarefa", new { id = criada.Id });
     }
 
-    private static async Task<Results<Ok<TarefaDetalhesDto>, ProblemHttpResult>> AtualizarAsync(
+    private static async Task<Results<Ok<TarefaDetalhesDto>, ProblemHttpResult, ForbidHttpResult>> AtualizarAsync(
         int id, AtualizarTarefaDto entrada, HttpContext http, IHostEnvironment ambiente, ITarefaService servico,
-        CancellationToken ct)
+        IAuthorizationService autorizacao, CancellationToken ct)
     {
+        // R6: autorização baseada em recurso. O papel já foi conferido pela política do endpoint;
+        // aqui a política "EditarTarefaDaEquipe" compara as claims do usuário com a equipe da tarefa.
+        var existente = await servico.ObterAsync(id, ct);
+        if (existente is null)
+            return NaoEncontrada(id);
+        if (!(await autorizacao.AuthorizeAsync(http.User, existente, Politicas.EditarTarefaDaEquipe)).Succeeded)
+            return TypedResults.Forbid();
+
         // Gatilho de teste do R3 (rollback). Lido direto da query para não fazer parte do contrato público,
         // e só honrado em Development.
         var simularFalha = ambiente.IsDevelopment() && http.Request.Query["simularFalha"] == "true";

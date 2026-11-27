@@ -101,7 +101,7 @@
         "tags": [
           "Tarefas"
         ],
-        "summary": "Cadastra uma tarefa (situação inicial Pendente).",
+        "summary": "Cadastra uma tarefa (situação inicial Pendente) na equipe do usuário.",
         "operationId": "CriarTarefa",
         "requestBody": {
           "content": {
@@ -130,6 +130,26 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -236,6 +256,26 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -262,7 +302,7 @@
         "tags": [
           "Tarefas"
         ],
-        "summary": "Exclui uma tarefa sem histórico de auditoria.",
+        "summary": "Exclui uma tarefa sem histórico de auditoria (somente Administrador).",
         "operationId": "ExcluirTarefa",
         "parameters": [
           {
@@ -278,6 +318,26 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found",
@@ -307,7 +367,7 @@
         "tags": [
           "Tarefas"
         ],
-        "summary": "Lista os eventos de auditoria de uma tarefa.",
+        "summary": "Lista os eventos de auditoria de uma tarefa (usuário autenticado).",
         "operationId": "ListarAuditoriaTarefa",
         "parameters": [
           {
@@ -330,6 +390,16 @@
                   "items": {
                     "$ref": "#/components/schemas/EventoAuditoriaDto"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -382,6 +452,149 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PainelDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/entrar": {
+      "post": {
+        "tags": [
+          "Autenticacao"
+        ],
+        "summary": "Autentica com e-mail e senha e emite o cookie de sessão (HttpOnly, Secure, SameSite=Strict).",
+        "operationId": "Entrar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sair": {
+      "post": {
+        "tags": [
+          "Autenticacao"
+        ],
+        "summary": "Encerra a sessão e invalida o cookie emitido.",
+        "operationId": "Sair",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/sessao": {
+      "get": {
+        "tags": [
+          "Autenticacao"
+        ],
+        "summary": "Devolve a identidade, a equipe, os papéis e as permissões da sessão atual.",
+        "operationId": "ObterSessao",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessaoDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/eventos": {
+      "get": {
+        "tags": [
+          "Autenticacao"
+        ],
+        "summary": "Últimos 50 eventos de autenticação (somente Administrador).",
+        "operationId": "ListarEventosSeguranca",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoSegurancaDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -484,6 +697,32 @@
           }
         }
       },
+      "EventoSegurancaDto": {
+        "required": [
+          "id",
+          "tipo",
+          "usuarioId",
+          "ocorridoEm"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "usuarioId": {
+            "type": "string",
+            "nullable": true
+          },
+          "ocorridoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -516,6 +755,21 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "LoginDto": {
+        "required": [
+          "email",
+          "senha"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "senha": {
+            "type": "string"
           }
         }
       },
@@ -622,6 +876,35 @@
           }
         }
       },
+      "SessaoDto": {
+        "required": [
+          "email",
+          "equipe",
+          "papeis",
+          "permissoes"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "equipe": {
+            "type": "string"
+          },
+          "papeis": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissoes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SituacaoTarefa": {
         "enum": [
           "Pendente",
@@ -638,7 +921,8 @@
           "prioridade",
           "prazo",
           "criadaEm",
-          "versao"
+          "versao",
+          "equipe"
         ],
         "type": "object",
         "properties": {
@@ -672,6 +956,10 @@
             "type": "integer",
             "description": "Token de concorrência. Deve ser devolvido sem alteração no PUT.",
             "format": "uint32"
+          },
+          "equipe": {
+            "type": "string",
+            "description": "R6: equipe dona da tarefa. Editar tarefa de outra equipe exige permissão específica."
           },
           "concluida": {
             "type": "boolean",
@@ -722,6 +1010,9 @@
     },
     {
       "name": "Painel"
+    },
+    {
+      "name": "Autenticacao"
     }
   ]
 }

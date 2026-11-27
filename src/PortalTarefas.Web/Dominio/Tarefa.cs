@@ -22,6 +22,9 @@ public enum PrioridadeTarefa
 /// </summary>
 public sealed class Tarefa
 {
+    /// <summary>R6: equipe atribuída às tarefas criadas antes do controle de acesso.</summary>
+    public const string EquipePadrao = "Plataforma";
+
     public int Id { get; set; }
     public string Titulo { get; set; } = string.Empty;
     public string? Descricao { get; set; }
@@ -29,6 +32,12 @@ public sealed class Tarefa
     public PrioridadeTarefa Prioridade { get; set; } = PrioridadeTarefa.Media;
     public DateOnly? Prazo { get; set; }
     public DateTimeOffset CriadaEm { get; set; }
+
+    /// <summary>
+    /// R6: equipe dona da tarefa. Quem é de outra equipe só edita com a permissão
+    /// "tarefas:editar-outras-equipes" (política baseada em claim).
+    /// </summary>
+    public string Equipe { get; set; } = EquipePadrao;
 
     /// <summary>
     /// Token de concorrência otimista. No PostgreSQL é a coluna de sistema xmin,

@@ -1,6 +1,9 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PortalTarefas.Web.Aplicacao;
 using PortalTarefas.Web.Dominio;
+using PortalTarefas.Web.Seguranca;
 using PortalTarefas.Web.ViewModels;
 
 namespace PortalTarefas.Web.Controllers;
@@ -8,6 +11,8 @@ namespace PortalTarefas.Web.Controllers;
 /// <summary>
 /// Controller MVC enxuto: valida pelo ModelState, delega ao ITarefaService e escolhe a view.
 /// Não acessa dados diretamente nem contém regra de negócio.
+/// R6: as páginas de cadastro e edição exigem as mesmas políticas da API. Sem isso, o formulário MVC
+/// seria um caminho para gravar "fora da SPA" sem autorização. Leitura continua pública.
 /// </summary>
 public sealed class TarefasController(ITarefaService servico, TimeProvider relogio) : Controller
 {
@@ -27,35 +32,49 @@ public sealed class TarefasController(ITarefaService servico, TimeProvider relog
     }
 
     [HttpGet]
+    [Authorize(Policy = Politicas.CriarTarefa)]
     public IActionResult Create() => View(new TarefaInputModel());
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Policy = Politicas.CriarTarefa)]
     public async Task<IActionResult> Create(TarefaInputModel entrada, CancellationToken ct)
     {
         // Com erros, a mesma view volta com os dados digitados e as mensagens de cada campo.
         if (!ModelState.IsValid)
             return View(entrada);
 
-        var criada = await servico.CriarAsync(entrada.ParaNovaTarefa(), ct);
+        var nova = entrada.ParaNovaTarefa();
+        nova.Equipe = User.FindFirstValue(TiposClaim.Equipe) ?? Tarefa.EquipePadrao;
+        var criada = await servico.CriarAsync(nova, ct);
         TempData["Mensagem"] = $"Tarefa {criada.Id} cadastrada.";
         return RedirectToAction(nameof(Details), new { id = criada.Id });
     }
 
     [HttpGet]
+    [Authorize(Policy = Politicas.EditarTarefa)]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
         var tarefa = await servico.ObterAsync(id, ct);
         if (tarefa is null)
             return TarefaNaoEncontrada(id);
+        if (!await PodeEditarAsync(tarefa))
+            return Forbid();
         ViewData["Id"] = id;
         return View(TarefaInputModel.De(tarefa));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Policy = Politicas.EditarTarefa)]
     public async Task<IActionResult> Edit(int id, TarefaInputModel entrada, CancellationToken ct)
     {
+        var atual = await servico.ObterAsync(id, ct);
+        if (atual is null)
+            return TarefaNaoEncontrada(id);
+        if (!await PodeEditarAsync(atual))
+            return Forbid();
+
         ViewData["Id"] = id;
         if (!ModelState.IsValid)
             return View(entrada);
@@ -74,6 +93,14 @@ public sealed class TarefasController(ITarefaService servico, TimeProvider relog
                 TempData["Mensagem"] = $"Tarefa {id} atualizada.";
                 return RedirectToAction(nameof(Details), new { id });
         }
+    }
+
+    // Mesma política baseada em recurso usada pela API (equipe ou permissão para outras equipes).
+    // O serviço é obtido da requisição para não alterar o construtor usado pelos testes do Roteiro 2.
+    private async Task<bool> PodeEditarAsync(Tarefa tarefa)
+    {
+        var autorizacao = HttpContext.RequestServices.GetRequiredService<IAuthorizationService>();
+        return (await autorizacao.AuthorizeAsync(User, tarefa, Politicas.EditarTarefaDaEquipe)).Succeeded;
     }
 
     private ViewResult TarefaNaoEncontrada(int id)

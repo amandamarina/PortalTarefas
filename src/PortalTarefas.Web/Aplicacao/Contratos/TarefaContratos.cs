@@ -35,6 +35,9 @@ public sealed record TarefaDetalhesDto
     [Description("Token de concorrência. Deve ser devolvido sem alteração no PUT.")]
     public required uint Versao { get; init; }
 
+    [Description("R6: equipe dona da tarefa. Editar tarefa de outra equipe exige permissão específica.")]
+    public required string Equipe { get; init; }
+
     [Description("Atalho para Situacao == Concluida (campo acrescentado sem quebrar clientes).")] public bool Concluida => Situacao == SituacaoTarefa.Concluida;
 
     public static TarefaDetalhesDto De(Tarefa t) => new()
@@ -46,7 +49,8 @@ public sealed record TarefaDetalhesDto
         Prioridade = t.Prioridade,
         Prazo = t.Prazo,
         CriadaEm = t.CriadaEm,
-        Versao = t.Versao
+        Versao = t.Versao,
+        Equipe = t.Equipe
     };
 }
 

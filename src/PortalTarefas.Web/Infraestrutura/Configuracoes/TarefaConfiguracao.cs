@@ -20,11 +20,15 @@ public sealed class TarefaConfiguracao : IEntityTypeConfiguration<Tarefa>
         entidade.Property(t => t.Prioridade).HasConversion<string>().HasMaxLength(10).IsRequired();
         entidade.Property(t => t.CriadaEm).IsRequired();
 
+        // R6: equipe dona da tarefa. O valor padrão no banco preenche as linhas que já existiam.
+        entidade.Property(t => t.Equipe).HasMaxLength(40).IsRequired().HasDefaultValue(Tarefa.EquipePadrao);
+
         // Token de concorrência (ponto dependente do provedor): no PostgreSQL, uint + IsRowVersion
         // é mapeado para a coluna de sistema xmin. No SQL Server, o equivalente seria rowversion.
         entidade.Property(t => t.Versao).IsRowVersion();
 
         entidade.HasIndex(t => t.Situacao).HasDatabaseName("IX_Tarefas_Situacao");
+        // R3 (extensão): índice criado pela migration IndicePrazo.
         entidade.HasIndex(t => t.Prazo).HasDatabaseName("IX_Tarefas_Prazo");
     }
 }

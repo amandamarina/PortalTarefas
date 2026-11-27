@@ -97,7 +97,7 @@ export class PortalTarefasClient {
     }
 
     /**
-     * Cadastra uma tarefa (situação inicial Pendente).
+     * Cadastra uma tarefa (situação inicial Pendente) na equipe do usuário.
      * @return Created
      */
     criarTarefa(body: CriarTarefaDto, signal?: AbortSignal): Promise<TarefaDetalhesDto> {
@@ -135,6 +135,18 @@ export class PortalTarefasClient {
             let result400: any = null;
             result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HttpValidationProblemDetails;
             return throwException("Bad Request", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Forbidden", status, _responseText, _headers, result403);
             });
         } else if (status !== 200 && status !== 204) {
             return response.text().then((_responseText) => {
@@ -240,6 +252,18 @@ export class PortalTarefasClient {
             result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HttpValidationProblemDetails;
             return throwException("Bad Request", status, _responseText, _headers, result400);
             });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Forbidden", status, _responseText, _headers, result403);
+            });
         } else if (status === 404) {
             return response.text().then((_responseText) => {
             let result404: any = null;
@@ -261,7 +285,7 @@ export class PortalTarefasClient {
     }
 
     /**
-     * Exclui uma tarefa sem histórico de auditoria.
+     * Exclui uma tarefa sem histórico de auditoria (somente Administrador).
      * @return No Content
      */
     excluirTarefa(id: number, signal?: AbortSignal): Promise<void> {
@@ -290,6 +314,18 @@ export class PortalTarefasClient {
             return response.text().then((_responseText) => {
             return;
             });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Forbidden", status, _responseText, _headers, result403);
+            });
         } else if (status === 404) {
             return response.text().then((_responseText) => {
             let result404: any = null;
@@ -311,7 +347,7 @@ export class PortalTarefasClient {
     }
 
     /**
-     * Lista os eventos de auditoria de uma tarefa.
+     * Lista os eventos de auditoria de uma tarefa (usuário autenticado).
      * @return OK
      */
     listarAuditoriaTarefa(id: number, signal?: AbortSignal): Promise<EventoAuditoriaDto[]> {
@@ -342,6 +378,12 @@ export class PortalTarefasClient {
             let result200: any = null;
             result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as EventoAuditoriaDto[];
             return result200;
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
             });
         } else if (status === 404) {
             return response.text().then((_responseText) => {
@@ -432,6 +474,192 @@ export class PortalTarefasClient {
         }
         return Promise.resolve<PainelDto>(null as any);
     }
+
+    /**
+     * Autentica com e-mail e senha e emite o cookie de sessão (HttpOnly, Secure, SameSite=Strict).
+     * @return No Content
+     */
+    entrar(body: LoginDto, signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/auth/entrar";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            signal,
+            headers: {
+                "Content-Type": "application/json",
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processEntrar(_response);
+        });
+    }
+
+    protected processEntrar(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 204) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HttpValidationProblemDetails;
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * Encerra a sessão e invalida o cookie emitido.
+     * @return No Content
+     */
+    sair(signal?: AbortSignal): Promise<void> {
+        let url_ = this.baseUrl + "/api/auth/sair";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            signal,
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSair(_response);
+        });
+    }
+
+    protected processSair(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 204) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * Devolve a identidade, a equipe, os papéis e as permissões da sessão atual.
+     * @return OK
+     */
+    obterSessao(signal?: AbortSignal): Promise<SessaoDto> {
+        let url_ = this.baseUrl + "/api/auth/sessao";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processObterSessao(_response);
+        });
+    }
+
+    protected processObterSessao(response: Response): Promise<SessaoDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SessaoDto;
+            return result200;
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SessaoDto>(null as any);
+    }
+
+    /**
+     * Últimos 50 eventos de autenticação (somente Administrador).
+     * @return OK
+     */
+    listarEventosSeguranca(signal?: AbortSignal): Promise<EventoSegurancaDto[]> {
+        let url_ = this.baseUrl + "/api/auth/eventos";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            signal,
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListarEventosSeguranca(_response);
+        });
+    }
+
+    protected processListarEventosSeguranca(response: Response): Promise<EventoSegurancaDto[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as EventoSegurancaDto[];
+            return result200;
+            });
+        } else if (status === 401) {
+            return response.text().then((_responseText) => {
+            let result401: any = null;
+            result401 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Unauthorized", status, _responseText, _headers, result401);
+            });
+        } else if (status === 403) {
+            return response.text().then((_responseText) => {
+            let result403: any = null;
+            result403 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as ProblemDetails;
+            return throwException("Forbidden", status, _responseText, _headers, result403);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<EventoSegurancaDto[]>(null as any);
+    }
 }
 
 export interface AtualizarTarefaDto {
@@ -464,6 +692,15 @@ export interface EventoAuditoriaDto {
     [key: string]: any;
 }
 
+export interface EventoSegurancaDto {
+    id: number;
+    tipo: string;
+    usuarioId: string | undefined;
+    ocorridoEm: string;
+
+    [key: string]: any;
+}
+
 export interface HttpValidationProblemDetails {
     type?: string | undefined;
     title?: string | undefined;
@@ -471,6 +708,13 @@ export interface HttpValidationProblemDetails {
     detail?: string | undefined;
     instance?: string | undefined;
     errors?: { [key: string]: string[]; };
+
+    [key: string]: any;
+}
+
+export interface LoginDto {
+    email: string;
+    senha: string;
 
     [key: string]: any;
 }
@@ -511,6 +755,15 @@ export interface ProblemDetails {
     [key: string]: any;
 }
 
+export interface SessaoDto {
+    email: string;
+    equipe: string;
+    papeis: string[];
+    permissoes: string[];
+
+    [key: string]: any;
+}
+
 export type SituacaoTarefa = "Pendente" | "EmAndamento" | "Concluida";
 
 export interface TarefaDetalhesDto {
@@ -523,6 +776,8 @@ export interface TarefaDetalhesDto {
     criadaEm: string;
     /** Token de concorrência. Deve ser devolvido sem alteração no PUT. */
     versao: number;
+    /** R6: equipe dona da tarefa. Editar tarefa de outra equipe exige permissão específica. */
+    equipe: string;
     /** Atalho para Situacao == Concluida (campo acrescentado sem quebrar clientes). */
     concluida?: boolean;
 
