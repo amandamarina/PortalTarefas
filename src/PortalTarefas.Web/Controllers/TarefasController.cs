@@ -56,19 +56,24 @@ public sealed class TarefasController(ITarefaService servico, TimeProvider relog
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int id, TarefaInputModel entrada, CancellationToken ct)
     {
+        ViewData["Id"] = id;
         if (!ModelState.IsValid)
-        {
-            ViewData["Id"] = id;
             return View(entrada);
+
+        // R3: a versão do campo oculto é comparada com a do banco; se outra pessoa salvou antes, há conflito.
+        var resultado = await servico.AtualizarAsync(id, entrada.Versao, t => entrada.AplicarEm(t), ct: ct);
+        switch (resultado)
+        {
+            case ResultadoAtualizacao.NaoEncontrada:
+                return TarefaNaoEncontrada(id);
+            case ResultadoAtualizacao.Conflito:
+                ModelState.AddModelError(string.Empty,
+                    "Esta tarefa foi alterada por outra pessoa depois que você abriu o formulário. Recarregue a página para ver a versão atual.");
+                return View(entrada);
+            default:
+                TempData["Mensagem"] = $"Tarefa {id} atualizada.";
+                return RedirectToAction(nameof(Details), new { id });
         }
-
-        var tarefa = await servico.ObterAsync(id, ct);
-        if (tarefa is null)
-            return TarefaNaoEncontrada(id);
-
-        await servico.AtualizarAsync(entrada.AplicarEm(tarefa), ct);
-        TempData["Mensagem"] = $"Tarefa {id} atualizada.";
-        return RedirectToAction(nameof(Details), new { id });
     }
 
     private ViewResult TarefaNaoEncontrada(int id)

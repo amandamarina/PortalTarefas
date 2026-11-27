@@ -15,7 +15,7 @@ public sealed record TarefaResumoViewModel(
 public sealed record TarefaDetalhesViewModel(TarefaResumoViewModel Resumo, string? Descricao, DateTimeOffset CriadaEm)
 {
     public static TarefaDetalhesViewModel De(Tarefa t, DateOnly hoje) =>
-        new(TarefaResumoViewModel.De(t, hoje), t.Descricao, t.CriadaEm);
+        new(TarefaResumoViewModel.De(t, hoje), t.Descricao, t.CriadaEm.ToLocalTime()); // o banco devolve UTC
 }
 
 /// <summary>Página de lista: filtro aplicado e itens.</summary>

@@ -15,6 +15,8 @@ public static class TarefasEndpoints
         grupo.MapGet("/", ListarAsync);
         grupo.MapGet("/{id:int}", ObterAsync).WithName("ObterTarefa");
         grupo.MapPost("/", CriarAsync).AddEndpointFilter<ValidacaoFiltro<NovaTarefaRequest>>();
+        grupo.MapPut("/{id:int}", AtualizarAsync).AddEndpointFilter<ValidacaoFiltro<AtualizarTarefaRequest>>();
+        grupo.MapGet("/{id:int}/auditoria", ListarAuditoriaAsync);
         return grupo;
     }
 
@@ -51,10 +53,7 @@ public static class TarefasEndpoints
             });
 
         var tarefa = await servico.ObterAsync(id, ct);
-        return tarefa is null
-            ? TypedResults.Problem(statusCode: StatusCodes.Status404NotFound,
-                title: "Tarefa não encontrada.", detail: $"Não existe tarefa com o identificador {id}.")
-            : TypedResults.Ok(TarefaDto.De(tarefa));
+        return tarefa is null ? NaoEncontrada(id) : TypedResults.Ok(TarefaDto.De(tarefa));
     }
 
     // Binding pelo corpo JSON; a validação acontece no ValidacaoFiltro antes deste método.
@@ -68,4 +67,44 @@ public static class TarefasEndpoints
         }, ct);
         return TypedResults.CreatedAtRoute(TarefaDto.De(criada), "ObterTarefa", new { id = criada.Id });
     }
+
+    // R3: edição com token de concorrência e auditoria na mesma transação.
+    // simularFalha só é aceito em Development, para provocar o rollback.
+    private static async Task<IResult> AtualizarAsync(int id, AtualizarTarefaRequest entrada,
+        [FromQuery] bool? simularFalha, IHostEnvironment ambiente, ITarefaService servico, CancellationToken ct)
+    {
+        var falhar = simularFalha == true && ambiente.IsDevelopment();
+        var resultado = await servico.AtualizarAsync(id, entrada.Versao!.Value, t =>
+        {
+            t.Titulo = entrada.Titulo.Trim();
+            t.Descricao = entrada.Descricao?.Trim();
+            t.Situacao = entrada.Situacao;
+        }, falhar, ct);
+
+        switch (resultado)
+        {
+            case ResultadoAtualizacao.NaoEncontrada:
+                return NaoEncontrada(id);
+            case ResultadoAtualizacao.Conflito:
+                var atual = await servico.ObterAsync(id, ct);
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    title: "Conflito de concorrência.",
+                    detail: "A tarefa foi alterada depois da sua leitura. Leia novamente e reaplique a alteração.",
+                    extensions: new Dictionary<string, object?> { ["versaoAtual"] = atual?.Versao });
+            default:
+                var atualizada = await servico.ObterAsync(id, ct);
+                return TypedResults.Ok(TarefaDto.De(atualizada!));
+        }
+    }
+
+    private static async Task<IResult> ListarAuditoriaAsync(int id, ITarefaService servico, CancellationToken ct)
+    {
+        var eventos = await servico.ListarAuditoriaAsync(id, ct);
+        return TypedResults.Ok(eventos.Select(EventoAuditoriaDto.De));
+    }
+
+    private static IResult NaoEncontrada(int id) =>
+        TypedResults.Problem(statusCode: StatusCodes.Status404NotFound,
+            title: "Tarefa não encontrada.", detail: $"Não existe tarefa com o identificador {id}.");
 }

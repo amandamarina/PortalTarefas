@@ -30,6 +30,12 @@ public sealed class Tarefa
     public DateOnly? Prazo { get; set; }
     public DateTimeOffset CriadaEm { get; set; }
 
+    /// <summary>
+    /// Token de concorrência otimista. No PostgreSQL é a coluna de sistema xmin,
+    /// alterada pelo próprio banco a cada UPDATE da linha.
+    /// </summary>
+    public uint Versao { get; set; }
+
     /// <summary>Uma tarefa está vencida quando o prazo passou e ela não foi concluída.</summary>
     public bool EstaVencida(DateOnly hoje) =>
         Prazo is { } prazo && prazo < hoje && Situacao != SituacaoTarefa.Concluida;

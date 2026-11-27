@@ -1,6 +1,7 @@
 @model TarefaInputModel
 @* Campos compartilhados pelos formulários de cadastro e edição. *@
 <div asp-validation-summary="ModelOnly" class="erros"></div>
+<input type="hidden" asp-for="Versao" />
 <div class="campo">
     <label asp-for="Titulo"></label>
     <input asp-for="Titulo" />

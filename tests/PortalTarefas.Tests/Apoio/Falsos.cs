@@ -25,7 +25,21 @@ public sealed class ServicoTarefasFalso : ITarefaService
         return Task.FromResult(nova);
     }
 
-    public Task<bool> AtualizarAsync(Tarefa tarefa, CancellationToken ct = default) => Task.FromResult(true);
+    public Task<ResultadoAtualizacao> AtualizarAsync(int id, uint versaoLida, Action<Tarefa> aplicar,
+        bool simularFalha = false, CancellationToken ct = default)
+    {
+        var tarefa = Tarefas.FirstOrDefault(t => t.Id == id);
+        if (tarefa is null)
+            return Task.FromResult(ResultadoAtualizacao.NaoEncontrada);
+        if (tarefa.Versao != versaoLida)
+            return Task.FromResult(ResultadoAtualizacao.Conflito);
+        aplicar(tarefa);
+        tarefa.Versao++;
+        return Task.FromResult(ResultadoAtualizacao.Atualizada);
+    }
+
+    public Task<IReadOnlyList<EventoAuditoria>> ListarAuditoriaAsync(int tarefaId, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<EventoAuditoria>>([]);
 }
 
 /// <summary>TempData sem armazenamento, só para o controller poder gravar mensagens no teste.</summary>

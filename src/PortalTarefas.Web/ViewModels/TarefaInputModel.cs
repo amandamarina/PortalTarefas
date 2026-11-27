@@ -26,12 +26,16 @@ public sealed class TarefaInputModel
     [DataType(DataType.Date)]
     public DateTime? Prazo { get; set; }
 
+    /// <summary>R3: versão lida ao abrir o formulário de edição (campo oculto), usada para detectar conflito.</summary>
+    public uint Versao { get; set; }
+
     public static TarefaInputModel De(Tarefa t) => new()
     {
         Titulo = t.Titulo,
         Descricao = t.Descricao,
         Prioridade = t.Prioridade,
-        Prazo = t.Prazo?.ToDateTime(TimeOnly.MinValue)
+        Prazo = t.Prazo?.ToDateTime(TimeOnly.MinValue),
+        Versao = t.Versao
     };
 
     public Tarefa ParaNovaTarefa() => AplicarEm(new Tarefa());

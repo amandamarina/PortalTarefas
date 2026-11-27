@@ -1,7 +1,8 @@
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using PortalTarefas.Web.Api;
-using PortalTarefas.Web.Aplicacao;
 using PortalTarefas.Web.Filtros;
+using PortalTarefas.Web.Infraestrutura;
 using PortalTarefas.Web.Pipeline;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -46,9 +47,18 @@ builder.Services.AddCors(o => o.AddPolicy(PoliticaCors, p => p
     .WithExposedHeaders("Location", CorrelacaoMiddleware.Cabecalho)));
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<ITarefaService, TarefaServiceMemoria>();
+
+// R3: EF Core + PostgreSQL (DbContext em pool, serviço de tarefas e consultas do painel).
+builder.Services.AddPersistencia(builder.Configuration);
 
 var app = builder.Build();
+
+// R3: em Development, aplica migrations pendentes e executa o seed idempotente a cada inicialização.
+if (app.Environment.IsDevelopment())
+{
+    using var escopo = app.Services.CreateScope();
+    await escopo.ServiceProvider.GetRequiredService<PortalTarefasDbContext>().Database.MigrateAsync();
+}
 
 // ---------- Pipeline (a ordem importa) ----------
 var marcar = app.Environment.IsDevelopment();
@@ -70,6 +80,7 @@ if (marcar) app.UseMarcadorPipeline("9 Endpoint");
 // ---------- Endpoints ----------
 // Endpoints da unidade anterior, mantidos em grupos próprios.
 app.MapGroup("/api/tarefas").MapTarefasEndpoints();
+app.MapPainelEndpoints();
 app.MapDiagnosticoEndpoints(app.Environment);
 app.MapControllers();
 
