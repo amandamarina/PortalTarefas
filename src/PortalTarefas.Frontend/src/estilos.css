@@ -1,0 +1,31 @@
+:root { font-family: system-ui, Arial, sans-serif; color: #1f2937; background: #f7f7f9; }
+body { margin: 0; }
+.topo { display: flex; gap: 1rem; align-items: baseline; padding: .8rem 1.5rem; background: #1e3a5f; color: #fff; }
+.topo a { color: #fff; text-decoration: none; font-weight: 700; }
+.sub { font-size: .8rem; opacity: .8; }
+.conteudo { max-width: 960px; margin: 1.5rem auto; padding: 0 1rem; }
+.cabecalho { display: flex; justify-content: space-between; align-items: center; }
+.botao, button { background: #1e3a5f; color: #fff; border: 0; border-radius: 4px; padding: .45rem .9rem; cursor: pointer; text-decoration: none; font-size: .9rem; }
+button:disabled { opacity: .5; cursor: default; }
+.filtros { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; margin: 1rem 0; padding: .8rem; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+.filtros label, .formulario label { display: flex; flex-direction: column; font-size: .8rem; gap: .2rem; }
+input, select, textarea { padding: .35rem; border: 1px solid #bbb; border-radius: 4px; font: inherit; }
+[aria-invalid="true"] { border-color: #b91c1c; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+caption { text-align: left; padding: .4rem 0; font-size: .85rem; }
+th, td { border-bottom: 1px solid #e5e7eb; padding: .45rem; text-align: left; font-size: .9rem; }
+tr.vencida td { background: #fff4f4; }
+.selo { margin-left: .4rem; background: #b91c1c; color: #fff; border-radius: 3px; padding: 0 .3rem; font-size: .7rem; }
+.paginacao { display: flex; gap: 1rem; align-items: center; justify-content: center; margin: 1rem 0; }
+.aviso { padding: .8rem 1rem; border-radius: 6px; margin: 1rem 0; background: #fff; border: 1px solid #ddd; }
+.aviso.carregando { display: flex; align-items: center; gap: .5rem; }
+.aviso.erro { border-color: #b91c1c; background: #fff5f5; }
+.aviso.erro h2 { font-size: 1.05rem; margin: .2rem 0; outline: none; }
+.etiqueta { font-size: .75rem; text-transform: uppercase; color: #b91c1c; margin: 0; }
+.spinner { width: 1rem; height: 1rem; border: 2px solid #ccc; border-top-color: #1e3a5f; border-radius: 50%; animation: gira 1s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.formulario { display: flex; flex-direction: column; gap: .5rem; max-width: 480px; }
+.erro-campo { color: #b91c1c; font-size: .8rem; }
+.detalhes dl { display: grid; grid-template-columns: 12rem 1fr; gap: .3rem 1rem; background: #fff; padding: 1rem; border: 1px solid #ddd; border-radius: 6px; }
+.detalhes dt { font-weight: 600; }

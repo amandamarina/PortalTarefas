@@ -4,9 +4,11 @@ using PortalTarefas.Web.Dominio;
 namespace PortalTarefas.Web.Infraestrutura;
 
 /// <summary>
-/// Seed idempotente: cada tarefa de exemplo só é inserida se ainda não existir uma com o mesmo título.
+/// Seed idempotente: as tarefas de exemplo só são inseridas quando a tabela está vazia.
 /// É chamado pelo EF depois de aplicar migrations (dotnet ef database update ou MigrateAsync),
-/// inclusive quando não há migration pendente; por isso a verificação de existência é obrigatória.
+/// inclusive quando não há migration pendente; por isso a verificação é obrigatória.
+/// R5: a versão anterior verificava cada título e reinseria uma tarefa de exemplo depois que o
+/// usuário a renomeava (duplicação observada no Roteiro 4). Verificar a tabela inteira evita isso.
 /// </summary>
 public static class SeedDados
 {
@@ -27,9 +29,9 @@ public static class SeedDados
     public static void Aplicar(DbContext contexto)
     {
         var tarefas = contexto.Set<Tarefa>();
-        foreach (var tarefa in TarefasIniciais())
-            if (!tarefas.Any(t => t.Titulo == tarefa.Titulo))
-                tarefas.Add(tarefa);
+        if (tarefas.Any())
+            return;
+        tarefas.AddRange(TarefasIniciais());
         contexto.SaveChanges();
     }
 
@@ -37,9 +39,9 @@ public static class SeedDados
     public static async Task AplicarAsync(DbContext contexto, CancellationToken ct)
     {
         var tarefas = contexto.Set<Tarefa>();
-        foreach (var tarefa in TarefasIniciais())
-            if (!await tarefas.AnyAsync(t => t.Titulo == tarefa.Titulo, ct))
-                tarefas.Add(tarefa);
+        if (await tarefas.AnyAsync(ct))
+            return;
+        tarefas.AddRange(TarefasIniciais());
         await contexto.SaveChangesAsync(ct);
     }
 }

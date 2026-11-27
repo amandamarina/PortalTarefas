@@ -28,7 +28,7 @@ export class PortalTarefasClient {
      * @param busca (optional) Trecho do título (sem diferenciar maiúsculas), até 100 caracteres.
      * @return OK
      */
-    listarTarefas(pagina: Pagina | undefined, tamanho: Tamanho | undefined, ordenarPor: string | undefined, direcao: string | undefined, situacao: SituacaoTarefa | undefined, prioridade: PrioridadeTarefa | undefined, busca: string | undefined, signal?: AbortSignal): Promise<PaginaTarefasDto> {
+    listarTarefas(pagina: number | undefined, tamanho: number | undefined, ordenarPor: string | undefined, direcao: string | undefined, situacao: SituacaoTarefa | undefined, prioridade: PrioridadeTarefa | undefined, busca: string | undefined, signal?: AbortSignal): Promise<PaginaTarefasDto> {
         let url_ = this.baseUrl + "/api/tarefas?";
         if (pagina === null)
             throw new globalThis.Error("The parameter 'pagina' cannot be null.");
@@ -441,7 +441,7 @@ export interface AtualizarTarefaDto {
     prioridade: PrioridadeTarefa;
     prazo?: string | undefined;
     /** Valor de 'versao' recebido no GET. Se a tarefa mudou depois disso, a resposta é 409. */
-    versao: Versao | undefined;
+    versao: number | undefined;
 
     [key: string]: any;
 }
@@ -456,7 +456,7 @@ export interface CriarTarefaDto {
 }
 
 export interface EventoAuditoriaDto {
-    id: Id;
+    id: number;
     acao: string;
     detalhe: string | undefined;
     ocorridoEm: string;
@@ -467,7 +467,7 @@ export interface EventoAuditoriaDto {
 export interface HttpValidationProblemDetails {
     type?: string | undefined;
     title?: string | undefined;
-    status?: Status | undefined;
+    status?: number | undefined;
     detail?: string | undefined;
     instance?: string | undefined;
     errors?: { [key: string]: string[]; };
@@ -478,23 +478,23 @@ export interface HttpValidationProblemDetails {
 export interface PaginaTarefasDto {
     itens: TarefaResumoDto[];
     /** Número da página devolvida (começa em 1). */
-    pagina: Pagina2;
+    pagina: number;
     /** Quantidade máxima de itens por página. */
-    tamanho: Tamanho2;
+    tamanho: number;
     /** Total de tarefas que atendem aos filtros, em todas as páginas. */
-    totalItens: TotalItens;
+    totalItens: number;
     /** Total de páginas para o tamanho informado (0 quando não há itens). */
-    totalPaginas: TotalPaginas;
+    totalPaginas: number;
 
     [key: string]: any;
 }
 
 export interface PainelDto {
-    total: Total;
-    pendentes: Pendentes;
-    emAndamento: EmAndamento;
-    concluidas: Concluidas;
-    vencidas: Vencidas;
+    total: number;
+    pendentes: number;
+    emAndamento: number;
+    concluidas: number;
+    vencidas: number;
 
     [key: string]: any;
 }
@@ -504,7 +504,7 @@ export type PrioridadeTarefa = "Baixa" | "Media" | "Alta";
 export interface ProblemDetails {
     type?: string | undefined;
     title?: string | undefined;
-    status?: Status2 | undefined;
+    status?: number | undefined;
     detail?: string | undefined;
     instance?: string | undefined;
 
@@ -514,7 +514,7 @@ export interface ProblemDetails {
 export type SituacaoTarefa = "Pendente" | "EmAndamento" | "Concluida";
 
 export interface TarefaDetalhesDto {
-    id: Id2;
+    id: number;
     titulo: string;
     descricao: string | undefined;
     situacao: SituacaoTarefa;
@@ -522,7 +522,7 @@ export interface TarefaDetalhesDto {
     prazo: string | undefined;
     criadaEm: string;
     /** Token de concorrência. Deve ser devolvido sem alteração no PUT. */
-    versao: Versao2;
+    versao: number;
     /** Atalho para Situacao == Concluida (campo acrescentado sem quebrar clientes). */
     concluida?: boolean;
 
@@ -530,103 +530,13 @@ export interface TarefaDetalhesDto {
 }
 
 export interface TarefaResumoDto {
-    id: Id3;
+    id: number;
     titulo: string;
     situacao: SituacaoTarefa;
     prioridade: PrioridadeTarefa;
     prazo: string | undefined;
     /** Verdadeiro quando o prazo já passou e a tarefa não foi concluída. */
     vencida: boolean;
-
-    [key: string]: any;
-}
-
-export interface Pagina {
-
-    [key: string]: any;
-}
-
-export interface Tamanho {
-
-    [key: string]: any;
-}
-
-export interface Versao {
-
-    [key: string]: any;
-}
-
-export interface Id {
-
-    [key: string]: any;
-}
-
-export interface Status {
-
-    [key: string]: any;
-}
-
-export interface Pagina2 {
-
-    [key: string]: any;
-}
-
-export interface Tamanho2 {
-
-    [key: string]: any;
-}
-
-export interface TotalItens {
-
-    [key: string]: any;
-}
-
-export interface TotalPaginas {
-
-    [key: string]: any;
-}
-
-export interface Total {
-
-    [key: string]: any;
-}
-
-export interface Pendentes {
-
-    [key: string]: any;
-}
-
-export interface EmAndamento {
-
-    [key: string]: any;
-}
-
-export interface Concluidas {
-
-    [key: string]: any;
-}
-
-export interface Vencidas {
-
-    [key: string]: any;
-}
-
-export interface Status2 {
-
-    [key: string]: any;
-}
-
-export interface Id2 {
-
-    [key: string]: any;
-}
-
-export interface Versao2 {
-
-    [key: string]: any;
-}
-
-export interface Id3 {
 
     [key: string]: any;
 }

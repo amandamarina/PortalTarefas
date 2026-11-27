@@ -30,8 +30,13 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 
 // Enums trafegam como texto ("Pendente") nas Minimal APIs e nos controllers.
+// R5: números só como números JSON (Strict). O padrão web aceita "10" como texto, e isso fazia o
+// documento OpenAPI descrever inteiros como "integer ou string", gerando tipos genéricos no cliente TypeScript.
 builder.Services.ConfigureHttpJsonOptions(o =>
-    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+{
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+});
 
 // R2: MVC com views. O filtro de registro é global porque é transversal:
 // vale para toda ação MVC, sem repetir atributo em cada controller.
