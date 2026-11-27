@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using PortalTarefas.Web.Api;
 using PortalTarefas.Web.Aplicacao;
+using PortalTarefas.Web.Filtros;
 using PortalTarefas.Web.Pipeline;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,7 +30,10 @@ builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false
 // Enums trafegam como texto ("Pendente") nas Minimal APIs e nos controllers.
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddControllers()
+
+// R2: MVC com views. O filtro de registro é global porque é transversal:
+// vale para toda ação MVC, sem repetir atributo em cada controller.
+builder.Services.AddControllersWithViews(o => o.Filters.Add<RegistroAcaoFiltro>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // CORS: política nomeada que só aceita as origens configuradas (front-end local).
@@ -56,7 +60,7 @@ app.UseStatusCodePages();     // 4. respostas de erro sem corpo (ex.: 404 de rot
 if (marcar) app.UseMarcadorPipeline("5 HttpsRedirection");
 app.UseHttpsRedirection();    // 5. HTTP -> HTTPS
 if (marcar) app.UseMarcadorPipeline("6 StaticFiles");
-app.UseStaticFiles();         // 6. arquivos de wwwroot encerram a requisição aqui
+app.UseStaticFiles();         // 6. arquivos de wwwroot (CSS) encerram a requisição aqui
 if (marcar) app.UseMarcadorPipeline("7 Routing");
 app.UseRouting();             // 7. escolhe o endpoint
 if (marcar) app.UseMarcadorPipeline("8 Cors");
@@ -64,8 +68,12 @@ app.UseCors(PoliticaCors);    // 8. aplica a política CORS ao endpoint escolhid
 if (marcar) app.UseMarcadorPipeline("9 Endpoint");
 
 // ---------- Endpoints ----------
+// Endpoints da unidade anterior, mantidos em grupos próprios.
 app.MapGroup("/api/tarefas").MapTarefasEndpoints();
 app.MapDiagnosticoEndpoints(app.Environment);
 app.MapControllers();
+
+// R2: rota convencional das páginas MVC; "/" abre a lista de tarefas.
+app.MapControllerRoute(name: "default", pattern: "{controller=Tarefas}/{action=Index}/{id?}");
 
 app.Run();

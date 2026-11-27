@@ -1,0 +1,29 @@
+@model ListaTarefasViewModel
+@{
+    ViewData["Title"] = "Tarefas";
+}
+<h1>Tarefas</h1>
+<form method="get" asp-action="Index" class="filtro">
+    <label for="situacao">Situação</label>
+    <select id="situacao" name="situacao">
+        <option value="">Todas</option>
+        @foreach (var s in Enum.GetValues<SituacaoTarefa>())
+        {
+            <option value="@s" selected="@(Model.Filtro == s)">@s.Rotulo()</option>
+        }
+    </select>
+    <button type="submit">Filtrar</button>
+</form>
+@if (Model.Itens.Count == 0)
+{
+    <p>Nenhuma tarefa encontrada.</p>
+}
+else
+{
+    <ul class="lista">
+        @foreach (var item in Model.Itens)
+        {
+            <li><partial name="_ResumoTarefa" model="item" /></li>
+        }
+    </ul>
+}

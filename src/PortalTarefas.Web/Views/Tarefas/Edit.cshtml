@@ -1,0 +1,11 @@
+@model TarefaInputModel
+@{
+    ViewData["Title"] = "Editar tarefa";
+    var id = ViewData["Id"];
+}
+<h1>Editar tarefa @id</h1>
+<form asp-action="Edit" asp-route-id="@id" method="post" novalidate>
+    <partial name="_CamposTarefa" model="Model" />
+    <button type="submit">Salvar</button>
+    <a asp-action="Details" asp-route-id="@id">Cancelar</a>
+</form>

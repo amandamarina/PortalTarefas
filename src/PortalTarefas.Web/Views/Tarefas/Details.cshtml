@@ -1,0 +1,14 @@
+@model TarefaDetalhesViewModel
+@{
+    ViewData["Title"] = Model.Resumo.Titulo;
+}
+<partial name="_ResumoTarefa" model="Model.Resumo" />
+<section class="detalhes">
+    <h2>Descrição</h2>
+    <p>@(Model.Descricao ?? "Sem descrição.")</p>
+    <p>Criada em @Model.CriadaEm.ToString("dd/MM/yyyy HH:mm")</p>
+</section>
+<p>
+    <a asp-action="Edit" asp-route-id="@Model.Resumo.Id">Editar</a> ·
+    <a asp-action="Index">Voltar à lista</a>
+</p>

@@ -1,0 +1,13 @@
+@model TarefaResumoViewModel
+<article class="resumo @(Model.Vencida ? "vencida" : "")">
+    <h2><a asp-controller="Tarefas" asp-action="Details" asp-route-id="@Model.Id">@Model.Titulo</a></h2>
+    <p>
+        Situação: <strong>@Model.Situacao.Rotulo()</strong> ·
+        Prioridade: <strong>@Model.Prioridade.Rotulo()</strong> ·
+        Prazo: @(Model.Prazo?.ToString("dd/MM/yyyy") ?? "sem prazo")
+        @if (Model.Vencida)
+        {
+            <span class="selo">vencida</span>
+        }
+    </p>
+</article>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] – Portal de Tarefas</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="topo">
+        <a class="marca" asp-controller="Tarefas" asp-action="Index">Portal de Tarefas</a>
+        <nav>
+            <a asp-controller="Tarefas" asp-action="Index">Tarefas</a>
+            <a asp-controller="Tarefas" asp-action="Create">Nova tarefa</a>
+        </nav>
+    </header>
+    <main class="conteudo">
+        @if (TempData["Mensagem"] is string mensagem)
+        {
+            <p class="aviso" role="status">@mensagem</p>
+        }
+        @RenderBody()
+    </main>
+    <footer class="rodape">Desenvolvimento Web com .NET · Relatório de aulas práticas</footer>
+</body>
+</html>

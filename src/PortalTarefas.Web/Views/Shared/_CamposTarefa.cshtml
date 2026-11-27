@@ -1,0 +1,23 @@
+@model TarefaInputModel
+@* Campos compartilhados pelos formulários de cadastro e edição. *@
+<div asp-validation-summary="ModelOnly" class="erros"></div>
+<div class="campo">
+    <label asp-for="Titulo"></label>
+    <input asp-for="Titulo" />
+    <span asp-validation-for="Titulo" class="erro"></span>
+</div>
+<div class="campo">
+    <label asp-for="Descricao"></label>
+    <textarea asp-for="Descricao" rows="4"></textarea>
+    <span asp-validation-for="Descricao" class="erro"></span>
+</div>
+<div class="campo">
+    <label asp-for="Prioridade"></label>
+    <select asp-for="Prioridade" asp-items="RotulosDominio.OpcoesPrioridade()"></select>
+    <span asp-validation-for="Prioridade" class="erro"></span>
+</div>
+<div class="campo">
+    <label asp-for="Prazo"></label>
+    <input asp-for="Prazo" type="date" />
+    <span asp-validation-for="Prazo" class="erro"></span>
+</div>
