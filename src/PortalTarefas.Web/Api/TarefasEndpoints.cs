@@ -1,9 +1,12 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.OutputCaching;
 using PortalTarefas.Web.Aplicacao;
 using PortalTarefas.Web.Aplicacao.Contratos;
+using PortalTarefas.Web.Capacidade;
 using PortalTarefas.Web.Dominio;
+using PortalTarefas.Web.Observabilidade;
 using PortalTarefas.Web.Seguranca;
 
 namespace PortalTarefas.Web.Api;
@@ -22,6 +25,8 @@ namespace PortalTarefas.Web.Api;
 ///   auditoria (leitura privada): usuário autenticado (401 se anônimo);
 ///   POST: papel Usuario ou Administrador; PUT: mesmo papel + mesma equipe da tarefa ou claim
 ///   "tarefas:editar-outras-equipes" (403 se faltar); DELETE: somente Administrador (403 para os demais).
+/// R7: GET /{id} usa output caching (30 s, só para anônimos); POST, PUT e DELETE invalidam a tag "tarefas".
+///   POST gera o span "Tarefas.Criar" e incrementa a métrica portaltarefas.tarefas.criadas.
 /// </summary>
 public static class TarefasEndpoints
 {
@@ -38,6 +43,7 @@ public static class TarefasEndpoints
         grupo.MapGet("/{id:int}", ObterAsync)
             .WithName("ObterTarefa")
             .WithSummary("Obtém uma tarefa pelo identificador.")
+            .CacheOutput(CapacidadeExtensions.PoliticaCacheTarefa)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         grupo.MapPost("/", CriarAsync)
@@ -103,8 +109,13 @@ public static class TarefasEndpoints
     }
 
     private static async Task<CreatedAtRoute<TarefaDetalhesDto>> CriarAsync(
-        CriarTarefaDto entrada, ClaimsPrincipal usuario, ITarefaService servico, CancellationToken ct)
+        CriarTarefaDto entrada, ClaimsPrincipal usuario, ITarefaService servico,
+        [Microsoft.AspNetCore.Mvc.FromServices] IOutputCacheStore cache, CancellationToken ct)
     {
+        // R7: span customizado da operação de negócio (aparece dentro do span da requisição POST).
+        using var span = Telemetria.Fonte.StartActivity("Tarefas.Criar");
+        span?.SetTag("tarefa.prioridade", entrada.Prioridade.ToString());
+
         var criada = await servico.CriarAsync(new Tarefa
         {
             // A equipe vem da claim do usuário autenticado, nunca do corpo da requisição.
@@ -115,13 +126,18 @@ public static class TarefasEndpoints
             Prioridade = entrada.Prioridade,
             Prazo = entrada.Prazo
         }, ct);
+
+        span?.SetTag("tarefa.id", criada.Id);
+        Telemetria.TarefasCriadas.Add(1, Telemetria.Tag("prioridade", criada.Prioridade.ToString()));
+        await cache.EvictByTagAsync(CapacidadeExtensions.TagCacheTarefas, ct);
+
         // 201 com Location apontando para o GET da tarefa criada.
         return TypedResults.CreatedAtRoute(TarefaDetalhesDto.De(criada), "ObterTarefa", new { id = criada.Id });
     }
 
     private static async Task<Results<Ok<TarefaDetalhesDto>, ProblemHttpResult, ForbidHttpResult>> AtualizarAsync(
         int id, AtualizarTarefaDto entrada, HttpContext http, IHostEnvironment ambiente, ITarefaService servico,
-        IAuthorizationService autorizacao, CancellationToken ct)
+        IAuthorizationService autorizacao, [Microsoft.AspNetCore.Mvc.FromServices] IOutputCacheStore cache, CancellationToken ct)
     {
         // R6: autorização baseada em recurso. O papel já foi conferido pela política do endpoint;
         // aqui a política "EditarTarefaDaEquipe" compara as claims do usuário com a equipe da tarefa.
@@ -157,14 +173,20 @@ public static class TarefasEndpoints
                     detail: "A tarefa foi alterada depois da sua leitura. Leia novamente e reaplique a alteração.",
                     extensions: new Dictionary<string, object?> { ["versaoAtual"] = atual?.Versao });
             default:
+                await cache.EvictByTagAsync(CapacidadeExtensions.TagCacheTarefas, ct);
                 var atualizada = await servico.ObterAsync(id, ct);
                 return TypedResults.Ok(TarefaDetalhesDto.De(atualizada!));
         }
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> ExcluirAsync(
-        int id, ITarefaService servico, CancellationToken ct) =>
-        await servico.ExcluirAsync(id, ct) switch
+        int id, ITarefaService servico, [Microsoft.AspNetCore.Mvc.FromServices] IOutputCacheStore cache, CancellationToken ct)
+    {
+        var resultado = await servico.ExcluirAsync(id, ct);
+        if (resultado == ResultadoExclusao.Excluida)
+            await cache.EvictByTagAsync(CapacidadeExtensions.TagCacheTarefas, ct);
+
+        return resultado switch
         {
             ResultadoExclusao.Excluida => TypedResults.NoContent(),
             ResultadoExclusao.PossuiHistorico => TypedResults.Problem(
@@ -173,6 +195,7 @@ public static class TarefasEndpoints
                 detail: "Tarefas com eventos de auditoria não podem ser excluídas; altere a situação para Concluida."),
             _ => NaoEncontrada(id)
         };
+    }
 
     private static async Task<Results<Ok<IReadOnlyList<EventoAuditoriaDto>>, ProblemHttpResult>> ListarAuditoriaAsync(
         int id, ITarefaService servico, CancellationToken ct)

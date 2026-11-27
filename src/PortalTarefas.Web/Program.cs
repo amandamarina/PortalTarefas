@@ -1,9 +1,12 @@
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using PortalTarefas.Web.Api;
+using PortalTarefas.Web.Capacidade;
 using PortalTarefas.Web.Filtros;
 using PortalTarefas.Web.Infraestrutura;
+using PortalTarefas.Web.Observabilidade;
 using PortalTarefas.Web.Pipeline;
+using PortalTarefas.Web.Resiliencia;
 using PortalTarefas.Web.Seguranca;
 using Scalar.AspNetCore;
 
@@ -19,6 +22,11 @@ builder.Logging.AddSimpleConsole(o =>
     o.IncludeScopes = true;
     o.TimestampFormat = "HH:mm:ss.fff ";
 });
+// R7: cada comando SQL deixa de ser log Information (ficava duplicado com o registro da requisição);
+// a visibilidade do banco passa a vir dos spans do Npgsql no tracing. Avisos e erros continuam no log.
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+// R7: o HttpClient registrava início e fim de cada chamada além do span; fica só Warning ou acima.
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
 
 // Problem Details (RFC 9457) para respostas de erro, com o identificador de correlação.
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
@@ -63,6 +71,12 @@ builder.Services.AddPersistencia(builder.Configuration);
 // R6: ASP.NET Core Identity (usuários, roles e claims no mesmo banco), cookie de sessão e políticas.
 builder.Services.AddSeguranca();
 
+// R7: OpenTelemetry + Health Checks, cliente resiliente da dependência e controles de capacidade.
+builder.Services.AddObservabilidade();
+builder.Services.AddResilienciaCalendario(builder.Configuration);
+builder.Services.AddCapacidade();
+builder.Services.AddSingleton<EstadoSimulacao>();
+
 // R4: documento OpenAPI do contrato da API. Versão 3.0 por compatibilidade com o gerador NSwag;
 // só entram os grupos /api/tarefas e /api/painel (diagnóstico e páginas MVC ficam fora do contrato).
 builder.Services.AddOpenApi("v1", o =>
@@ -94,14 +108,19 @@ if (app.Environment.IsDevelopment() && !GeracaoDocumento.EmAndamento)
 }
 
 // ---------- Pipeline (a ordem importa) ----------
-var marcar = app.Environment.IsDevelopment();
+// R7: os marcadores do R1 viraram opcionais (Diagnostico:MarcadoresPipeline=true), pois repetiam
+// o mesmo evento em cada camada do pipeline.
+var marcar = app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Diagnostico:MarcadoresPipeline");
 
 app.UseCorrelacao();          // 1. identificador de correlação (mais externo: cobre tudo, inclusive erros)
 app.UseRegistroRequisicao();  // 2. log de método, caminho, status final e duração
 app.UseExceptionHandler();    // 3. exceções viram Problem Details 500, sem detalhes internos
 app.UseStatusCodePages();     // 4. respostas de erro sem corpo (ex.: 404 de rota) ganham Problem Details
 if (marcar) app.UseMarcadorPipeline("5 HttpsRedirection");
-app.UseHttpsRedirection();    // 5. HTTP -> HTTPS
+// 5. HTTP -> HTTPS. R7: exceto a dependência simulada (/simulacao, só em Development), chamada pela
+// própria API por HTTP de loopback porque o HttpClient do .NET não confia no certificado de desenvolvimento.
+app.UseWhen(c => !(app.Environment.IsDevelopment() && c.Request.Path.StartsWithSegments("/simulacao")),
+    ramo => ramo.UseHttpsRedirection());
 if (marcar) app.UseMarcadorPipeline("6 StaticFiles");
 app.UseStaticFiles();         // 6. arquivos de wwwroot (CSS) encerram a requisição aqui
 if (marcar) app.UseMarcadorPipeline("7 Routing");
@@ -112,13 +131,17 @@ if (marcar) app.UseMarcadorPipeline("9 Authentication");
 app.UseAuthentication();      // 9. lê o cookie e monta o usuário (claims); confere o carimbo de segurança
 if (marcar) app.UseMarcadorPipeline("10 Authorization");
 app.UseAuthorization();       // 10. aplica a política do endpoint: 401 sem sessão, 403 sem permissão
-if (marcar) app.UseMarcadorPipeline("11 Endpoint");
+app.UseRateLimiter();         // 11. R7: limite por endpoint (429 com Retry-After)
+app.UseOutputCache();         // 12. R7: cache de saída das leituras públicas marcadas
+if (marcar) app.UseMarcadorPipeline("13 Endpoint");
 
 // ---------- Endpoints ----------
 // Endpoints da unidade anterior, mantidos em grupos próprios.
 app.MapGroup("/api/tarefas").MapTarefasEndpoints();
 app.MapPainelEndpoints();
 app.MapAutenticacaoEndpoints();
+app.MapCalendarioEndpoints();
+app.MapSaude();               // R7: /health/live e /health/ready
 app.MapDiagnosticoEndpoints(app.Environment);
 app.MapControllers();
 
@@ -128,6 +151,7 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
+    app.MapSimulacaoCalendario(); // R7: dependência simulada para os testes de resiliência
 }
 
 // R2: rota convencional das páginas MVC; "/" abre a lista de tarefas.

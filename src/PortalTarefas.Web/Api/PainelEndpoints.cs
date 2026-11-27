@@ -1,13 +1,17 @@
 using PortalTarefas.Web.Aplicacao;
+using PortalTarefas.Web.Capacidade;
 
 namespace PortalTarefas.Web.Api;
 
-/// <summary>Painel de totais: a mesma leitura por EF Core e por Dapper, para comparação.</summary>
+/// <summary>
+/// Painel de totais: a mesma leitura por EF Core e por Dapper, para comparação.
+/// R7: o grupo inteiro usa a política de rate limiting "painel" (10 requisições a cada 10 s por IP; excesso = 429).
+/// </summary>
 public static class PainelEndpoints
 {
     public static IEndpointRouteBuilder MapPainelEndpoints(this IEndpointRouteBuilder app)
     {
-        var grupo = app.MapGroup("/api/painel").WithTags("Painel");
+        var grupo = app.MapGroup("/api/painel").WithTags("Painel").RequireRateLimiting(CapacidadeExtensions.PoliticaPainel);
         grupo.MapGet("/ef", async (IPainelConsultas consultas, TimeProvider relogio, CancellationToken ct) =>
                 TypedResults.Ok(await consultas.ObterComEfCoreAsync(Hoje(relogio), ct)))
             .WithName("ObterPainelEfCore")
