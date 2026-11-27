@@ -1,0 +1,12 @@
+# R8: o contexto do build leva só o necessário; nada de evidências, segredos locais ou artefatos.
+.git
+.github
+evidencias
+docs
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/*.local
+src/PortalTarefas.Web/wwwroot/app
+tests

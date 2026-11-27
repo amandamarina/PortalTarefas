@@ -77,12 +77,8 @@ function normalizar(e: unknown, signal: AbortSignal): ErroApi {
   return { tipo: "rede", titulo: "Erro inesperado na comunicação com a API.", detalhe: String(e) };
 }
 
-/** Mensagens de um campo, sem diferenciar maiúsculas (a API usa "Titulo" e a tela usa "titulo"). */
-export function errosDoCampo(erro: ErroApi | null, campo: string): string[] {
-  if (erro?.tipo !== "problema" || !erro.erros) return [];
-  const chave = Object.keys(erro.erros).find((k) => k.toLowerCase() === campo.toLowerCase());
-  return chave ? erro.erros[chave] : [];
-}
+// R8: função pura movida para problemas.ts, onde é testada com o executor de testes do Node (npm test).
+export { errosDoCampo } from "./problemas";
 
 /**
  * Atraso artificial apenas em desenvolvimento, para observar o estado "carregando" e o cancelamento.

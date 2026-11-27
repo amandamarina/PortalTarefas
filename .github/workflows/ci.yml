@@ -1,10 +1,18 @@
 name: CI
 
+# R8: gatilhos para pull request e branch principal; workflow_dispatch permite forçar uma falha de teste
+# para demonstrar que a publicação não acontece depois de uma falha.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      falha_deliberada:
+        description: "Forçar a falha de um teste (demonstração do bloqueio da publicação)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,17 +22,113 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
+      # SDK explícito: a versão vem do global.json versionado.
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - run: dotnet --version
       - run: dotnet tool restore
       - run: dotnet restore
       # O build também gera contratos/PortalTarefas.Web.json (Microsoft.Extensions.ApiDescription.Server).
       - run: dotnet build --no-restore -c Release
-      - run: dotnet test --no-build -c Release
-      # R4 (extensão): teste de snapshot do contrato. Regenera o cliente TypeScript a partir do documento
-      # gerado no build e falha se o documento ou o cliente diferirem dos arquivos versionados.
+      - name: Testes .NET
+        run: dotnet test --no-build -c Release
+        env:
+          PORTALTAREFAS_FALHA_DELIBERADA: ${{ github.event.inputs.falha_deliberada == 'true' && '1' || '0' }}
+      # R4 (extensão): o contrato e o cliente TypeScript regenerados precisam bater com os versionados.
       - name: Contrato OpenAPI e cliente TypeScript sem divergência
         run: |
           dotnet nswag run nswag.json
           git diff --exit-code -- contratos/ src/PortalTarefas.Frontend/src/api/
+
+  build-frontend:
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: src/PortalTarefas.Frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node --version && npm --version
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+
+  # Publicação: só depois que os dois jobs acima passarem, e nunca em pull request.
+  publicar:
+    needs: [build-dotnet, build-frontend]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write          # GITHUB_TOKEN de curta duração; nenhuma credencial longa cadastrada
+    services:
+      # Banco efêmero do ambiente de teste, acessível só dentro do runner (sem senha armazenada).
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      VERSAO: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Nome da imagem (tag = commit)
+        run: echo "IMAGEM=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/portaltarefas" >> "$GITHUB_ENV"
+
+      - name: Build da imagem
+        run: docker build --build-arg VERSAO="$VERSAO" -t "$IMAGEM:$VERSAO" .
+
+      - name: Ambiente de teste - executar o contêiner
+        run: |
+          docker run -d --name portaltarefas --network host \
+            -e ConnectionStrings__PortalTarefas="Host=localhost;Port=5432;Database=postgres;Username=postgres" \
+            -e Banco__AplicarMigracoes=true \
+            "$IMAGEM:$VERSAO"
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/health/live && echo && break
+            sleep 2
+          done
+
+      - name: Smoke test e Health Check
+        run: |
+          set -e
+          echo "liveness : $(curl -fsS http://localhost:8080/health/live)"
+          echo "readiness: $(curl -fsS http://localhost:8080/health/ready)"
+          echo "api      : $(curl -fsS -o /dev/null -w '%{http_code}' http://localhost:8080/api/tarefas)"
+          echo "spa      : $(curl -fsS -o /dev/null -w '%{http_code}' http://localhost:8080/app/)"
+          curl -fsS http://localhost:8080/health/live | grep -q "\"versao\":\"$VERSAO\""
+          echo "versão implantada no teste = $VERSAO"
+          docker inspect --format '{{.Config.User}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGEM:$VERSAO"
+
+      - name: Logs do contêiner (sempre)
+        if: always()
+        run: docker logs portaltarefas 2>&1 | tail -n 40
+
+      - name: Publicar imagem no GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGEM:$VERSAO"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGEM:$VERSAO"
+
+      # Extensão: inventário de dependências (.NET e npm) publicado como artefato do build.
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Inventário de dependências
+        run: |
+          mkdir -p inventario
+          dotnet restore src/PortalTarefas.Web
+          dotnet list src/PortalTarefas.Web package --include-transitive > inventario/dotnet-pacotes.txt
+          (cd src/PortalTarefas.Frontend && npm ci --no-audit --no-fund --ignore-scripts && npm ls --all > ../../inventario/npm-pacotes.txt)
+          echo "$IMAGEM:$VERSAO" > inventario/imagem.txt
+          wc -l inventario/*
+      - uses: actions/upload-artifact@v5
+        with:
+          name: inventario-${{ github.sha }}
+          path: inventario/

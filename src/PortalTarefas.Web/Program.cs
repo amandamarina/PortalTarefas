@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using PortalTarefas.Web.Api;
 using PortalTarefas.Web.Capacidade;
+using PortalTarefas.Web.Configuracao;
 using PortalTarefas.Web.Filtros;
 using PortalTarefas.Web.Infraestrutura;
 using PortalTarefas.Web.Observabilidade;
@@ -65,6 +66,9 @@ builder.Services.AddCors(o => o.AddPolicy(PoliticaCors, p => p
 
 builder.Services.AddSingleton(TimeProvider.System);
 
+// R8: opções externas validadas na inicialização (connection string obrigatória, URL do calendário).
+builder.Services.AddOpcoesValidadas();
+
 // R3: EF Core + PostgreSQL (DbContext em pool, serviço de tarefas e consultas do painel).
 builder.Services.AddPersistencia(builder.Configuration);
 
@@ -72,7 +76,7 @@ builder.Services.AddPersistencia(builder.Configuration);
 builder.Services.AddSeguranca();
 
 // R7: OpenTelemetry + Health Checks, cliente resiliente da dependência e controles de capacidade.
-builder.Services.AddObservabilidade();
+builder.Services.AddObservabilidade(builder.Configuration, builder.Environment);
 builder.Services.AddResilienciaCalendario(builder.Configuration);
 builder.Services.AddCapacidade();
 builder.Services.AddSingleton<EstadoSimulacao>();
@@ -99,12 +103,15 @@ var app = builder.Build();
 
 // R3: em Development, aplica migrations pendentes e executa o seed idempotente a cada inicialização.
 // Na geração do OpenAPI durante o build (R4) não há banco: o passo é ignorado.
-if (app.Environment.IsDevelopment() && !GeracaoDocumento.EmAndamento)
+// R8: fora de Development, migrations só com Banco__AplicarMigracoes=true (usado no ambiente de teste do CI);
+// os usuários de teste (R6) continuam restritos a Development.
+var aplicarMigracoes = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Banco:AplicarMigracoes");
+if (aplicarMigracoes && !GeracaoDocumento.EmAndamento)
 {
     using var escopo = app.Services.CreateScope();
     await escopo.ServiceProvider.GetRequiredService<PortalTarefasDbContext>().Database.MigrateAsync();
-    // R6: roles e usuários de teste; as senhas vêm de User Secrets (nunca do repositório).
-    await SeedIdentidade.AplicarAsync(escopo.ServiceProvider, app.Configuration);
+    if (app.Environment.IsDevelopment())
+        await SeedIdentidade.AplicarAsync(escopo.ServiceProvider, app.Configuration);
 }
 
 // ---------- Pipeline (a ordem importa) ----------
