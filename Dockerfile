@@ -4,7 +4,7 @@
 # Imagens base com versão explícita; nenhum segredo entra na imagem (configuração por variáveis de ambiente).
 
 ARG NODE_TAG=24-alpine
-ARG SDK_TAG=10.0.115
+ARG SDK_TAG=10.0
 ARG RUNTIME_TAG=10.0.15
 
 # ---------- 1. Front-end ----------
@@ -19,6 +19,7 @@ RUN npm run build
 # ---------- 2. Build e publicação da API ----------
 FROM mcr.microsoft.com/dotnet/sdk:${SDK_TAG} AS build
 WORKDIR /src
+RUN dotnet --version
 COPY src/PortalTarefas.Web/PortalTarefas.Web.csproj src/PortalTarefas.Web/
 RUN dotnet restore src/PortalTarefas.Web/PortalTarefas.Web.csproj
 COPY src/PortalTarefas.Web/ src/PortalTarefas.Web/
